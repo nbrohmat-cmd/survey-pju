@@ -45,7 +45,7 @@ function mulaiSurvey(ctx, id, b) {
     '<span class="gps-chip gps-abu" id="svGps">GPS …</span></div><div class="sv-stat" id="svStat"></div></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="banner" id="svOff" hidden></button><button class="banner mode" id="svMode" hidden></button>' +
     (!boleh ? '<span class="banner">' + I('lock') + ' Proyek ' + esc(b.proyek.Status) + ': hanya lihat</span>' : '') +
-    (boleh && (b.proyek.Status === 'Survey' || b.proyek.Status === 'Revisi') ? '<button class="banner" id="svAjukan" style="background:#fff;color:var(--primary-dark)">' + I('send') + ' Ajukan survey selesai</button>' : '') + '</div></div>' +
+    (boleh && (b.proyek.Status === 'Survey' || b.proyek.Status === 'Revisi') ? '<button class="banner" id="svAjukan" style="background:#fff;color:var(--primary-dark)">' + I('send') + ' Survei selesai → Simulasi</button>' : '') + '</div></div>' +
     '<div class="peta-kontrol"><div class="grp"><button id="svLokasi" title="Lokasi saya" class="hijau">' + I('target') + '</button></div><div class="grp"><button id="svZin" title="Perbesar">' + I('plus') + '</button><button id="svZout" title="Perkecil">' + I('minus') + '</button></div><div class="grp"><button id="svUndo" title="Batalkan">' + I('undo') + '</button></div></div>' +
     (boleh ? '<div class="sv-bawah"><button class="sv-alat" data-mode="manual">' + I('pin-plus') + 'Tandai Tiang</button><button class="sv-alat" id="svPanel">' + I('zap') + 'Tandai Panel</button>' +
       '<button class="sv-utama" id="svTandai"><span class="b">' + I('plus') + '</span>Tandai Tiang<br>di Sini</button>' +
@@ -235,8 +235,8 @@ function mulaiSurvey(ctx, id, b) {
     if (e.target.closest('#svAjukan')) {
       Offline.jumlah().then(function (n) {
         if (n) return toast('Masih ada ' + n + ' data belum terkirim. Tunggu sinkron selesai.', 'warning');
-        konfirmasi('Ajukan survey selesai?', 'Manajer Proyek akan menerima email untuk meninjau. Setelah diajukan, titik tidak bisa diubah kecuali diminta revisi.', 'Ajukan', '', 'send').then(function (ya) {
-          if (ya) T('proyek.status', { id: id, aksi: 'ajukan' }, { sesudah: [['proyek.get', { id: id }]] }).then(function () { toast('Survey diajukan ke Manajer Proyek.'); App.segarkanBoot(); location.hash = '#/proyek/' + encodeURIComponent(id); }, galatKeToast);
+        konfirmasi('Survei selesai?', 'Proyek pindah ke tahap Simulasi. Ahli Penerangan menerima email untuk mengisi simulasi pencahayaan, lalu mengajukannya ke Manajer Proyek.', 'Lanjut ke Simulasi', '', 'send').then(function (ya) {
+          if (ya) T('proyek.status', { id: id, aksi: 'simulasi' }, { sesudah: [['proyek.get', { id: id }]] }).then(function () { toast('Survei selesai. Proyek masuk tahap Simulasi.'); App.segarkanBoot(); location.hash = '#/proyek/' + encodeURIComponent(id); }, galatKeToast);
         });
       });
     }
