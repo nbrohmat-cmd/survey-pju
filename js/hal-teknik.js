@@ -19,6 +19,75 @@ function fVA(n) { return n ? fAngka(n, 0) + ' VA' : '–'; }
 function pilihProyekTeknik(ctx, rute) { return pastikanProyek(ctx, rute); }
 
 /* grafik profil iluminansi (SVG garis + garis target) */
+/**
+ * Ringkasan simulasi gaya laporan DIALux: data luminer, potongan melintang (H, O, W, tilt), denah jarak (S),
+ * parameter jalan, dan angka kualitas (TI, iluminansi horizontal, keseragaman, luminansi). Dipakai di halaman Simulasi dan Laporan.
+ * d: { lampu, jumlah, fluks, watt, sumber, metode, mf, lebar, lajur, kelasR, konf, tinggi, jarak, overhang, tilt, hasil:{eavg,emin,emax,uo,minMaks,lavg,ti,rasio}, target }
+ */
+function ringkasanSimHtml(d) {
+  var n = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
+  var H = n(d.tinggi), S = n(d.jarak), W = n(d.lebar), O = n(d.overhang), T = n(d.tilt), lajur = n(d.lajur) || Math.max(1, Math.round(W / 3.5)), konf = d.konf || 'kiri';
+  var q0 = Hitung.Q0[String(d.kelasR || '').toUpperCase()], hs = d.hasil || {}, tg = d.target || {};
+  var fx = function (v, k) { return v === null || v === undefined || v === '' || isNaN(v) ? '–' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: k == null ? 1 : k }); };
+  // ---- potongan melintang
+  var lebarSvg = 380, tinggiSvg = 230, dasar = 196, kiriJ = 70, skala = Math.min((lebarSvg - 120) / Math.max(W, 1), (dasar - 40) / Math.max(H, 1));
+  var xJ = function (m) { return kiriJ + m * skala; }, yH = function (m) { return dasar - m * skala; };
+  var tiangSvg = function (xTepi, arah) {
+    var xL = xTepi + arah * O * skala, xP = xTepi - arah * 10, yT = yH(H), r = Math.min(18, Math.abs(xL - xP) / 2 || 8);
+    var lengan = 'M' + xP + ' ' + dasar + 'L' + xP + ' ' + (yT + r) + 'Q' + xP + ' ' + yT + ' ' + (xP + arah * r) + ' ' + yT + 'L' + xL + ' ' + yT;
+    var rot = -arah * T, kepala = '<g transform="rotate(' + rot + ' ' + xL + ' ' + yT + ')"><rect x="' + (xL - 9) + '" y="' + (yT - 3) + '" width="18" height="6" rx="2" fill="#2E7D32"/></g>';
+    return '<path d="' + lengan + '" fill="none" stroke="currentColor" stroke-width="2.4"/>' + kepala +
+      '<line x1="' + xL + '" y1="' + yT + '" x2="' + xL + '" y2="' + dasar + '" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="3 3"/>';
+  };
+  var pot = '';
+  if (konf === 'median') { pot += tiangSvg(xJ(W / 2) + 10, 1) + tiangSvg(xJ(W / 2) - 10, -1); }
+  else {
+    if (konf !== 'kanan') pot += tiangSvg(xJ(0), 1);
+    if (konf === 'kanan' || konf === 'berhadapan' || konf === 'berselang') pot += tiangSvg(xJ(W), -1);
+  }
+  var garisLajur = ''; for (var i = 1; i < lajur; i++) garisLajur += '<line x1="' + xJ(W * i / lajur) + '" y1="' + (dasar - 2) + '" x2="' + xJ(W * i / lajur) + '" y2="' + (dasar - 2) + '" stroke="#fff"/>';
+  var xLamp = konf === 'kanan' ? xJ(W) - O * skala : konf === 'median' ? xJ(W / 2) + 10 + O * skala : xJ(0) + O * skala;
+  var ukurH = '<line x1="' + (xLamp + 16) + '" y1="' + yH(H) + '" x2="' + (xLamp + 16) + '" y2="' + dasar + '" stroke="#1565C0" marker-start="url(#pa)" marker-end="url(#pa)"/><text x="' + (xLamp + 21) + '" y="' + ((yH(H) + dasar) / 2) + '" font-size="11" fill="#1565C0">H = ' + fx(H) + ' m</text>';
+  var ukurW = '<line x1="' + xJ(0) + '" y1="' + (dasar + 18) + '" x2="' + xJ(W) + '" y2="' + (dasar + 18) + '" stroke="#1565C0" marker-start="url(#pa)" marker-end="url(#pa)"/><text x="' + ((xJ(0) + xJ(W)) / 2) + '" y="' + (dasar + 30) + '" font-size="11" text-anchor="middle" fill="#1565C0">W = ' + fx(W) + ' m</text>';
+  var xTepiO = konf === 'kanan' ? xJ(W) : konf === 'median' ? xJ(W / 2) + 10 : xJ(0);
+  var ukurO = O ? '<line x1="' + xTepiO + '" y1="' + (dasar + 6) + '" x2="' + xLamp + '" y2="' + (dasar + 6) + '" stroke="#E65100" marker-start="url(#pa2)" marker-end="url(#pa2)"/><text x="' + ((xTepiO + xLamp) / 2) + '" y="' + (dasar - 6) + '" font-size="10" text-anchor="middle" fill="#E65100">O</text>' : '';
+  var svgPot = '<svg class="ring-svg" viewBox="0 0 ' + lebarSvg + ' ' + tinggiSvg + '" role="img" aria-label="Potongan melintang tiang dan jalan"><defs>' +
+    '<marker id="pa" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1565C0"/></marker>' +
+    '<marker id="pa2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#E65100"/></marker></defs>' +
+    '<line x1="10" y1="' + dasar + '" x2="' + (lebarSvg - 10) + '" y2="' + dasar + '" stroke="currentColor" stroke-opacity=".5"/>' +
+    '<rect x="' + xJ(0) + '" y="' + (dasar - 4) + '" width="' + (W * skala) + '" height="4" fill="#607D8B"/>' + garisLajur.replace(/<line /g, '<line stroke-dasharray="4 3" ') +
+    pot + ukurH + ukurW + ukurO + (T ? '<text x="' + (xLamp - 4) + '" y="' + (yH(H) - 10) + '" font-size="10" text-anchor="middle" fill="#2E7D32">' + fx(T, 0) + '°</text>' : '') + '</svg>';
+  // ---- denah (jalan tegak, tiang berjarak S)
+  var dW = 150, dH = 230, jalanL = 46, jalanR = 104, yA = 24, yB = 204, sisiKiri = konf !== 'kanan', titikT = function (x, y) { return '<rect x="' + (x - 4) + '" y="' + (y - 4) + '" width="8" height="8" fill="#fff" stroke="currentColor" stroke-width="1.6"/>'; };
+  var tiangD = '';
+  if (konf === 'berselang') tiangD = titikT(jalanL - 6, yA) + titikT(jalanR + 6, (yA + yB) / 2) + titikT(jalanL - 6, yB);
+  else if (konf === 'median') tiangD = titikT((jalanL + jalanR) / 2, yA) + titikT((jalanL + jalanR) / 2, yB);
+  else { if (sisiKiri) tiangD += titikT(jalanL - 6, yA) + titikT(jalanL - 6, yB); if (konf === 'kanan' || konf === 'berhadapan') tiangD += titikT(jalanR + 6, yA) + titikT(jalanR + 6, yB); }
+  var svgDenah = '<svg class="ring-svg" viewBox="0 0 ' + dW + ' ' + dH + '" role="img" aria-label="Denah jarak tiang">' +
+    '<rect x="' + jalanL + '" y="8" width="' + (jalanR - jalanL) + '" height="' + (dH - 16) + '" fill="#607D8B" fill-opacity=".14"/>' +
+    '<line x1="' + jalanL + '" y1="8" x2="' + jalanL + '" y2="' + (dH - 8) + '" stroke="currentColor"/><line x1="' + jalanR + '" y1="8" x2="' + jalanR + '" y2="' + (dH - 8) + '" stroke="currentColor"/>' +
+    (lajur > 1 ? '<line x1="' + ((jalanL + jalanR) / 2) + '" y1="8" x2="' + ((jalanL + jalanR) / 2) + '" y2="' + (dH - 8) + '" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="6 5"/>' : '') +
+    tiangD + '<line x1="' + (jalanR + 22) + '" y1="' + yA + '" x2="' + (jalanR + 22) + '" y2="' + yB + '" stroke="#1565C0" marker-start="url(#pa)" marker-end="url(#pa)"/>' +
+    '<text x="' + (jalanR + 27) + '" y="' + ((yA + yB) / 2 + 4) + '" font-size="11" fill="#1565C0">S</text>' +
+    '<text x="' + (jalanR + 18) + '" y="' + (dH - 2) + '" font-size="10" text-anchor="end" fill="#1565C0">S = ' + fx(S) + ' m</text></svg>';
+  var baris = function (label, sim, nilai) { return '<tr><td>' + label + '</td><td class="sim">' + (sim || '') + '</td><td>: ' + nilai + '</td></tr>'; };
+  var namaKonf = (KONFIG.filter(function (x) { return x.v === konf; })[0] || { t: konf }).t;
+  var ok = function (lulus) { return lulus == null ? '' : lulus ? ' <span class="badge b-hijau">memenuhi</span>' : ' <span class="badge b-merah">kurang</span>'; };
+  var uo = hs.uo != null ? hs.uo : (hs.emin && hs.eavg ? Math.round(hs.emin / hs.eavg * 100) / 100 : null), mm = hs.minMaks != null ? hs.minMaks : (hs.emin && hs.emax ? Math.round(hs.emin / hs.emax * 100) / 100 : null);
+  return '<div class="ringkasan-sim">' +
+    '<table class="ring-tbl">' + baris('Tipe luminer', '', '<b>' + esc(d.lampu || '-') + '</b>') + baris('Jumlah lampu per titik', '', fx(d.jumlah || 1, 0) + ' × ' + (d.watt ? fx(d.watt) + ' W' : '')) +
+      baris('Fluks lampu', '', d.fluks ? fx(d.fluks, 0) + ' lumen' : '–') + baris('Tilt', '(T)', fx(T, 1) + ' °') +
+      baris('Metode grid', '', d.metode === 'IES' ? 'Iluminansi EN 13201-3 (file ' + esc(d.sumber || 'IES') + ')' : 'Metode lumen (estimasi rata-rata)') + baris('Faktor pemeliharaan', '', fx(d.mf, 2)) + '</table>' +
+    '<div class="ring-gbr"><div>' + svgPot + '</div><div>' + svgDenah + '</div></div>' +
+    '<table class="ring-tbl">' + baris('Badan jalan', '', W ? 'Satu jalur, ' + fx(lajur, 0) + ' lajur' : '–') + baris('Lebar jalan', '(W)', fx(W, 2) + ' m') +
+      baris('Tabel refleksi', '', d.kelasR ? 'CIE ' + esc(d.kelasR) : '–') + baris('Q0 tabel', '', q0 ? fx(q0, 3) : '–') + baris('Instalasi', '', esc(namaKonf)) +
+      baris('Tinggi pasang', '(H)', fx(H, 2) + ' m') + baris('Jarak tiang', '(S)', fx(S, 2) + ' m') + baris('Overhang', '(O)', fx(O, 2) + ' m') + '</table>' +
+    '<p class="ring-sub">Angka kualitas keseluruhan untuk susunan jalan di atas.</p>' +
+    '<div class="ring-kual"><div><b>Silau</b><table class="ring-tbl">' + baris('TI (threshold increment)', '', hs.ti != null && hs.ti !== '' ? fx(hs.ti, 1) + ' %' + ok(hs.ti <= 15) : (d.metode === 'IES' ? 'perlu kelas R' : 'perlu grid IES')) + '</table></div>' +
+      '<div><b>Iluminansi horizontal</b><table class="ring-tbl">' + baris('Rata-rata', '', fx(hs.eavg) + ' lux' + (tg.eavg ? ok(hs.eavg >= tg.eavg) : '')) + baris('Minimum', '', fx(hs.emin) + ' lux') + baris('Maksimum', '', fx(hs.emax) + ' lux') +
+      baris('Minimum/Maksimum', '', fx(mm, 2)) + baris('Minimum/Rata-rata (U<sub>o</sub>)', '', fx(uo, 2) + (tg.rasio && uo ? ok(1 / uo <= tg.rasio) : '')) + baris('Luminansi rata-rata', '', hs.lavg ? fx(hs.lavg, 2) + ' cd/m²' + (tg.lavg ? ok(hs.lavg >= tg.lavg) : '') : '–') + '</table></div></div>' +
+    '<p class="ring-cat">TI dihitung dari file fotometri (pengamat 1,5 m, sudut layar 20°, EN 13201-3) dengan L<sub>avg</sub> perkiraan Q0 × E; batas umum TI ≤ 15 %. Metode lumen tidak menghasilkan Emin, Emax, dan TI.</p></div>';
+}
 function grafikProfil(profil, target, bentang) {
   if (!profil || !profil.length) return '<p class="muted">Profil tersedia setelah perhitungan grid IES.</p>';
   var W = 560, H = 170, pl = 34, pb = 22, mx = Math.max.apply(null, profil.concat([target || 0])) * 1.15 || 1;
@@ -130,6 +199,7 @@ function renderSimulasi(ctx, b) {
     '<div class="kol"><div class="card status-sim" id="kartuStatus"></div><div class="g-4" id="kartuHasil"></div>' +
     '<div class="card" id="kartuIsolux"><div class="card-h"><div><h3>Peta Isolux Permukaan Jalan</h3><p id="subIsolux"></p></div></div><div id="wadahIsolux"></div></div>' +
     '<div class="card"><div class="card-h"><div><h3>Profil Iluminansi Sepanjang Jalan</h3><p>Rata-rata melintang tiap titik grid, dari tiang ke tiang</p></div></div><div id="grafikProfil"></div></div>' +
+    '<div class="card"><div class="card-h"><div><h3>Ringkasan Simulasi</h3><p>Data luminer, potongan & denah, angka kualitas (format laporan)</p></div></div><div id="wadahRingkasan"></div></div>' +
     '<div class="card"><div class="card-h"><div><h3>Rekomendasi & Catatan</h3></div></div><ul class="daftar-poin" id="daftarRek"></ul></div>' +
     '<div class="card"><div class="card-h"><div><h3>Tikungan (Pedoman Gbr 3.6–3.7)</h3><p>Dari 3 tiang berurutan; radius ≤ 1.000 m</p></div></div>' + (tikung.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tiang</th><th class="r">Radius</th><th>Aturan</th><th class="r">Jarak saran</th><th class="r">Jarak sekarang</th></tr></thead><tbody>' + tikung.map(function (k) { var x = h.titik[k.ID_Titik] || {}; return '<tr' + (Hitung.num(x.Jarak_Dari_Tiang_Sebelumnya_m) > k.jarakSaran ? ' class="lebih"' : '') + '><td>#' + esc(x.No_Tiang) + '</td><td class="r">' + fAngka(k.radius, 0) + ' m</td><td>' + esc(k.aturan) + '</td><td class="r">≤ ' + fM(k.jarakSaran) + '</td><td class="r">' + fM(x.Jarak_Dari_Tiang_Sebelumnya_m || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted" style="margin:0">Tidak ada tikungan tajam di ruas ini.</p>') + '</div>' +
     '<div class="card verif-ahli" id="kartuVerif"></div></div></div>';
@@ -149,7 +219,7 @@ function renderSimulasi(ctx, b) {
     var uf = o.UF !== '' ? +o.UF : (k ? Hitung.num(k.UF) : 0);
     if (f.UF && f.UF.value === '' && k && k.UF) f.UF.placeholder = 'katalog: ' + String(k.UF).replace('.', ',');
     $('#fldMf', ctx.el).hidden = Math.abs(Hitung.num(o.Faktor_Pemeliharaan) - (set.mf || 0.8)) < 1e-9;
-    $('#infoIes', ctx.el).innerHTML = k ? (k.File_IES_ID ? I('file') + ' File fotometri tersedia' + (berkasIes ? ': ' + esc(berkasIes.nama) : '') : 'Lampu ini belum punya file IES/LDT. Unggah di Katalog Lampu untuk metode grid.') : '';
+    $('#infoIes', ctx.el).innerHTML = k ? (k.File_IES_ID ? I('file') + ' File fotometri tersedia' + (berkasIes && berkasIes.id === k.ID_Lampu ? ': ' + esc(berkasIes.nama) + ' · ' + fAngka(berkasIes.f.lumen, 0) + ' lm' + (berkasIes.f.rot ? ' · bidang C diputar ' + berkasIes.f.rot + '° (C0 file menghadap jalan)' : '') : '') : 'Lampu ini belum punya file IES/LDT. Unggah di Katalog Lampu untuk metode grid.') : '';
     var hasil, status, rek = [], lumenObj = null;
     if (o.Metode === 'IES' && hasilIes) {
       hasil = hasilIes; status = /terowongan/i.test(rs.Klasifikasi_Jalan) ? 'Perlu Acuan Klien' : Hitung.nilaiIes(hasil, target);
@@ -172,7 +242,13 @@ function renderSimulasi(ctx, b) {
       kartu('Eavg', hasil.eavg == null ? '–' : fAngka(hasil.eavg), 'lux', target ? 'Target ≥ ' + fAngka(target.eavg) : '', hasil.eavg == null || !target ? null : hasil.eavg >= target.eavg) +
       kartu('Rasio Eavg/Emin', hasil.rasio == null ? 'Perlu IES' : fAngka(hasil.rasio), '', target && target.rasio ? 'Maks ≤ ' + fAngka(target.rasio) : '', hasil.rasio == null || !target || !target.rasio ? null : hasil.rasio <= target.rasio) +
       kartu('Lavg', hasil.lavg == null ? '–' : fAngka(hasil.lavg, 2).replace(/^(\d+)$/, '$1'), 'cd/m²', target && target.lavg ? 'Target ≥ ' + String(target.lavg).replace('.', ',') : '', hasil.lavg == null || !target || !target.lavg ? null : hasil.lavg >= target.lavg) +
-      kartu('Emin / Emax', hasil.emin == null ? '–' : fAngka(hasil.emin) + ' / ' + fAngka(hasil.emax), 'lux', o.Metode === 'IES' && hasilIes ? 'Grid ' + hasilIes.grid.nx + '×' + hasilIes.grid.ny : 'Perlu grid IES', null);
+      kartu('Emin / Emax', hasil.emin == null ? '–' : fAngka(hasil.emin) + ' / ' + fAngka(hasil.emax), 'lux', o.Metode === 'IES' && hasilIes ? 'Grid ' + hasilIes.grid.nx + '×' + hasilIes.grid.ny : 'Perlu grid IES', null) +
+      kartu('Uo (Emin/Eavg)', hasil.uo == null ? '–' : fAngka(hasil.uo, 2), '', hasil.uo == null ? 'Perlu grid IES' : 'Min/Maks ' + fAngka(hasil.minMaks, 2), null) +
+      kartu('TI (silau)', hasil.ti == null ? '–' : fAngka(hasil.ti, 1), '%', hasil.ti == null ? (o.Metode === 'IES' && hasilIes ? 'Perlu kelas R' : 'Perlu grid IES') : 'Batas ≤ 15 %', hasil.ti == null ? null : hasil.ti <= 15);
+    var kR = k || {};
+    $('#wadahRingkasan', ctx.el).innerHTML = ringkasanSimHtml({ lampu: kR.ID_Lampu ? (kR.Merek ? kR.Merek + ' ' : '') + kR.Tipe : '-', jumlah: o.Lampu_per_Titik, watt: kR.Daya_Sistem_W, fluks: berkasIes && berkasIes.id === kR.ID_Lampu && berkasIes.f.lumen ? berkasIes.f.lumen : kR.Fluks_lm, sumber: kR.Sumber_Fotometri,
+      metode: o.Metode === 'IES' && hasilIes ? 'IES' : 'lumen', mf: o.Faktor_Pemeliharaan, lebar: rs.Lebar_Jalan_m, lajur: rs.Jumlah_Lajur, kelasR: rs.Kelas_R, konf: o.Konfigurasi, tinggi: o.Tinggi_Pasang_m, jarak: o.Jarak_m, overhang: o.Overhang_m, tilt: o.Tilt_deg,
+      hasil: hasil, target: target });
     $('#daftarRek', ctx.el).innerHTML = rek.length ? rek.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') : '<li class="muted">Tidak ada catatan.</li>';
     $('#grafikProfil', ctx.el).innerHTML = grafikProfil(hasilIes && o.Metode === 'IES' ? hasilIes.profil : (simAda && simAda.Metode === 'IES' ? JSON.parse(simAda.Profil_JSON || '[]') : null), target && target.eavg, hasilIes ? hasilIes.bentang : +o.Jarak_m);
     $('#subIsolux', ctx.el).textContent = 'Bentang ' + fAngka(o.Konfigurasi === 'berselang' ? 2 * o.Jarak_m : o.Jarak_m) + ' m × ' + fAngka(rs.Lebar_Jalan_m || 0) + ' m · ' + (KONFIG.filter(function (x) { return x.v === o.Konfigurasi; })[0] || {}).t;
@@ -223,7 +299,7 @@ function renderSimulasi(ctx, b) {
     e.preventDefault(); var o = baca(), btn = $('#btnSimpanSim', ctx.el);
     if (!o.ID_Lampu) return toast('Pilih lampu dari katalog.', 'warning');
     if (o.Metode === 'IES' && !hasilIes) return toast('Hitung grid IES dulu, atau pilih metode lumen.', 'warning');
-    if (o.Metode === 'IES') o.hasil = { eavg: hasilIes.eavg, emin: hasilIes.emin, emax: hasilIes.emax, rasio: hasilIes.rasio, lavg: hasilIes.lavg, lmin: hasilIes.lmin, lmax: hasilIes.lmax, profil: hasilIes.profil };
+    if (o.Metode === 'IES') o.hasil = { eavg: hasilIes.eavg, emin: hasilIes.emin, emax: hasilIes.emax, rasio: hasilIes.rasio, lavg: hasilIes.lavg, lmin: hasilIes.lmin, lmax: hasilIes.lmax, ti: hasilIes.ti, profil: hasilIes.profil };
     btn.classList.add('sibuk');
     T('simulasi.save', o, { sesudah: [['proyek.get', { id: p.ID_Proyek }]] }).then(function (r) { st.draf = null; toast('Simulasi disimpan: ' + r.status + '.', r.status === 'Tidak Lulus' ? 'warning' : 'success'); Router.muatUlang(); }, galatKeToast).then(function () { btn.classList.remove('sibuk'); });
   });
@@ -417,18 +493,49 @@ Router.daftar('katalog', {
     });
   }
 });
+function infoIesHtml(f, nama) {
+  var x = Fotometri.info(f, nama);
+  return '<div class="polar-ies"><div>' + Fotometri.kurvaPolar(f, 200) + '</div><ul>' +
+    '<li><b>' + esc(nama || '') + '</b> · ' + x.format + ', ' + x.nV + ' sudut vertikal × ' + x.nH + ' bidang C</li>' +
+    (x.merek || x.tipe ? '<li>Luminer: ' + esc([x.merek, x.tipe].filter(String).join(' · ')) + (x.kategori ? ' (' + esc(x.kategori) + ')' : '') + '</li>' : '') +
+    '<li>Fluks luminer: <b>' + (x.lumen ? fAngka(x.lumen, 0) + ' lm' : '–') + '</b>' + (x.absolut ? ' (fotometri absolut, dihitung dari kandela)' : '') + '</li>' +
+    '<li>Daya: ' + (x.watt ? fAngka(x.watt) + ' W' : '–') + (x.efikasi ? ' · efikasi ' + fAngka(x.efikasi) + ' lm/W' : '') + '</li>' +
+    '<li>Intensitas puncak ' + fAngka(x.puncak, 0) + ' cd pada γ ' + x.puncakGamma + '°' + (x.rot ? ' · C0 file menghadap jalan, diputar otomatis' : '') + '</li></ul></div>';
+}
 function formLampu(k) {
-  var baru = !k.ID_Lampu;
+  var baru = !k.ID_Lampu, berkas = null;
   modal({ judul: baru ? 'Tambah Lampu' : 'Ubah Lampu', lebar: true,
-    isi: '<form id="fLmp"><div class="grid2"><label class="fld"><span>Merek</span><input class="inp" name="Merek" value="' + esc(k.Merek) + '"></label><label class="fld"><span>Tipe <i class="wajib">*</i></span><input class="inp" name="Tipe" value="' + esc(k.Tipe) + '" placeholder="mis. BRP372 LED 90W"></label></div>' +
+    isi: '<form id="fLmp"><div class="fld"><span>File fotometri IES / LDT (opsional)</span><div class="toolbar"><button class="btn outline" type="button" data-pilih-ies>' + I('download') + ' ' + (k.File_IES_ID ? 'Ganti file' : 'Pilih file .ies / .ldt') + '</button><span class="muted kecil" id="namaIes">' + (k.File_IES_ID ? 'Sudah ada file ' + esc(k.Sumber_Fotometri || 'IES') + '.' : 'Merek, tipe, daya, dan fluks terisi otomatis dari file.') + '</span></div><div id="pratinjauIes"></div></div>' +
+      '<div class="grid2"><label class="fld"><span>Merek</span><input class="inp" name="Merek" value="' + esc(k.Merek) + '"></label><label class="fld"><span>Tipe <i class="wajib">*</i></span><input class="inp" name="Tipe" value="' + esc(k.Tipe) + '" placeholder="mis. SPR150 150W"></label></div>' +
       '<div class="grid3"><label class="fld"><span>Daya sistem <i class="wajib">*</i></span><div class="inp-sat"><input class="inp" type="number" step="0.1" name="Daya_Sistem_W" value="' + esc(k.Daya_Sistem_W) + '"><b>W</b></div></label><label class="fld"><span>Fluks</span><div class="inp-sat"><input class="inp" type="number" name="Fluks_lm" value="' + esc(k.Fluks_lm) + '"><b>lm</b></div></label><label class="fld"><span>Faktor daya (cos φ)</span><input class="inp" type="number" step="0.01" min="0.5" max="1" name="Faktor_Daya" value="' + esc(k.Faktor_Daya) + '"></label></div>' +
       '<div class="grid3"><label class="fld"><span>UF (diisi Ahli Penerangan)</span><input class="inp" type="number" step="0.01" min="0" max="1" name="UF" value="' + esc(k.UF) + '"></label><label class="fld"><span>Sumber fotometri</span><select class="inp" name="Sumber_Fotometri">' + opsiSelect(['Datasheet', 'IES', 'LDT'], k.Sumber_Fotometri || 'Datasheet') + '</select></label><label class="fld"><span>Status</span><select class="inp" name="Aktif">' + opsiSelect([{ v: 'Ya', t: 'Aktif' }, { v: 'Tidak', t: 'Nonaktif' }], k.Aktif || 'Ya') + '</select></label></div>' +
       '<label class="fld"><span>Mode redup (opsional)</span><input class="inp" name="Mode_Redup" value="' + esc(k.Mode_Redup) + '" placeholder="18-22:1; 22-5:0,5; 5-6:1"><small class="bantu">Jam-jam:faktor daya. Dipakai untuk jam nyala efektif (kWh). Kosong = nyala penuh sesuai jam default.</small></label>' +
       '<label class="fld"><span>Tautan datasheet (https://)</span><input class="inp" name="Datasheet_URL" value="' + esc(k.Datasheet_URL) + '"></label></form>',
     tombol: [{ teks: 'Batal', kelas: 'ghost' }, { teks: I('check') + ' Simpan', kelas: 'primary', aksi: function (t2, el) {
       var v = nilaiForm($('#fLmp', el)); v.ID_Lampu = k.ID_Lampu || '';
-      return T('katalog.save', v, { sesudah: [['auth.boot', {}]], lengkap: true }).then(function (r) { if (r.sesudah && r.sesudah[0] && r.sesudah[0].ok) Sesi.terapkanBoot(r.sesudah[0].data); toast(baru ? 'Lampu ditambahkan.' : 'Lampu disimpan. Proyek yang memakai lampu ini dihitung ulang.'); Router.muatUlang(); });
+      if (berkas) v.ies = { nama: berkas.nama, isi: berkas.isi };
+      return T('katalog.save', v, { sesudah: [['auth.boot', {}]], lengkap: true }).then(function (r) { if (r.sesudah && r.sesudah[0] && r.sesudah[0].ok) Sesi.terapkanBoot(r.sesudah[0].data); toast(baru ? 'Lampu ditambahkan' + (berkas ? ' bersama file ' + berkas.nama : '') + '.' : 'Lampu disimpan. Proyek yang memakai lampu ini dihitung ulang.'); Router.muatUlang(); });
     } }] });
+  var fm = $('#fLmp'); if (!fm) return;
+  var isi = function (nm, nilai, paksa) { var e = fm.elements[nm]; if (e && nilai != null && nilai !== '' && (paksa || !String(e.value).trim())) e.value = nilai; };
+  if (k.File_IES_ID) Q('katalog.ies', { id: k.ID_Lampu }, { ttl: 3600000 }).then(function (x) { if (berkas || !document.body.contains(fm)) return; $('#pratinjauIes', fm).innerHTML = infoIesHtml(Fotometri.baca(x.isi, x.nama), x.nama); }).catch(function () { });
+  $('[data-pilih-ies]', fm).addEventListener('click', function () {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ies,.IES,.ldt,.LDT';
+    inp.onchange = function () {
+      var f = inp.files[0]; if (!f) return;
+      if (f.size > 400000) return toast('File terlalu besar (maks. ±400 KB).', 'error');
+      f.text().then(function (teks) {
+        var fot; try { fot = Fotometri.baca(teks, f.name); if (!fot.lumen) throw new Error('intensitas kosong'); } catch (e) { return toast('File tidak terbaca: ' + e.message, 'error'); }
+        var x = Fotometri.info(fot, f.name);
+        berkas = { nama: f.name, isi: teks };
+        isi('Merek', x.merek); isi('Tipe', x.tipe); isi('Daya_Sistem_W', x.watt); isi('Fluks_lm', x.lumen, baru);
+        fm.elements.Sumber_Fotometri.value = fot.format;
+        $('#namaIes', fm).textContent = f.name + ' siap diunggah saat Simpan.';
+        $('#pratinjauIes', fm).innerHTML = infoIesHtml(fot, f.name);
+      });
+    };
+    inp.click();
+  });
 }
 function unggahIes(id) {
   var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ies,.IES,.ldt,.LDT';
@@ -436,7 +543,7 @@ function unggahIes(id) {
     var f = inp.files[0]; if (!f) return;
     if (f.size > 400000) return toast('File terlalu besar (maks. ±400 KB).', 'error');
     f.text().then(function (isi) {
-      var info; try { var x = Fotometri.baca(isi, f.name); info = x.format + ' · ' + x.V.length + ' sudut vertikal × ' + x.H.length + ' bidang C' + (x.lumen ? ' · ' + fAngka(x.lumen, 0) + ' lm' : '') + (x.watt ? ' · ' + fAngka(x.watt) + ' W' : ''); } catch (e) { return toast('File tidak terbaca: ' + e.message, 'error'); }
+      var info; try { var x = Fotometri.baca(isi, f.name); if (!x.lumen) throw new Error('intensitas kosong'); info = x.format + ' · ' + x.V.length + ' sudut vertikal × ' + x.H.length + ' bidang C' + (x.lumen ? ' · ' + fAngka(x.lumen, 0) + ' lm' : '') + (x.watt ? ' · ' + fAngka(x.watt) + ' W' : ''); } catch (e) { return toast('File tidak terbaca: ' + e.message, 'error'); }
       modal({ judul: 'Unggah ' + esc(f.name) + '?', isi: '<p>' + esc(info) + '</p><p class="muted kecil">File disimpan di folder Drive "Katalog Fotometri" dan dipakai untuk grid IES di halaman Simulasi.</p>',
         tombol: [{ teks: 'Batal', kelas: 'ghost' }, { teks: I('check') + ' Unggah', kelas: 'primary', aksi: function () { return T('katalog.uploadIes', { id: id, nama: f.name, isi: isi }, { sesudah: [['auth.boot', {}]], lengkap: true }).then(function (r) { if (r.sesudah && r.sesudah[0] && r.sesudah[0].ok) Sesi.terapkanBoot(r.sesudah[0].data); toast('File fotometri diunggah.'); Router.muatUlang(); }); } }] });
     });
