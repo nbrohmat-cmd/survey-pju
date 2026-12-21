@@ -1,6 +1,6 @@
 /* fotometri.js — Pembaca file IES (LM-63) / LDT (EULUMDAT) dan hitung grid iluminansi jalan di browser.
  * Fotometri tipe C: C = 0° searah jalan, C = 90° menghadap ke badan jalan. Iluminansi horizontal E = I(γ,C)·cos³γ / h².
- * Batasan (dicantumkan di laporan): jalan rata & kering, tanpa halangan; Lavg diperkirakan dari Q0 × E (tabel r tidak tersedia). */
+ * Batasan (dicantumkan di laporan): jalan rata & kering, tanpa halangan; Lavg dari tabel r (bila diunggah di Pengaturan), selain itu diperkirakan Q0 × E. */
 'use strict';
 var Fotometri = (function () {
   function angka(teks) { return String(teks).replace(/,/g, ' ').trim().split(/\s+/).filter(String).map(Number); }
@@ -168,6 +168,117 @@ var Fotometri = (function () {
     return Math.round(65 * maks / Math.pow(lavgAwal, 0.8) * 10) / 10;
   }
 
+
+  /* ===== Luminansi jalan dengan tabel r (CIE R1–R4 atau tabel pabrikan/ukur) — metode EN 13201-3 ===== */
+  var BETA_STD = [0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180];
+  var TAN_STD = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12];
+  function naik(a) { for (var i = 1; i < a.length; i++) if (!(a[i] > a[i - 1])) return false; return true; }
+  /**
+   * Baca tabel r dari teks (CSV/TXT/salinan Excel). Bentuk yang dikenali:
+   * 1) baris judul berisi sudut β (0 … 180), lalu tiap baris: tanγ diikuti nilai r;
+   * 2) tanpa judul: tiap baris tanγ + 20 nilai (β standar CIE) atau 20 nilai saja (tanγ standar 0 … 12).
+   * Nilai boleh r×10⁴ (seperti tabel CIE) atau r asli; sel kosong di ujung baris dianggap 0. Boleh terbalik (baris = β).
+   */
+  function bacaTabelR(teks) {
+    var baris = [];
+    String(teks || '').replace(/\r/g, '').split('\n').forEach(function (ln) {
+      ln = ln.trim(); if (!ln) return;
+      var tok = /[;\t]/.test(ln) ? ln.split(/[;\t]/).map(function (x) { return x.trim().replace(',', '.'); }) : ln.split(/[\s,]+/);
+      var ang = [], lain = 0;
+      tok.forEach(function (x, i) { if (x === '') { if (i > 0) ang.push(null); return; } var v = Number(x); if (isFinite(v)) ang.push(v); else if (i === 0 || ang.length === 0) lain++; else ang.push(NaN); });
+      while (ang.length && ang[ang.length - 1] === null) ang.pop();
+      if (ang.length >= 2 && !ang.some(function (v) { return v !== null && isNaN(v); })) baris.push({ v: ang, judul: lain > 0 });
+    });
+    if (baris.length < 5) throw new Error('Tabel r minimal 5 baris angka.');
+    var beta = null, tan = [], r = [], i0 = 0;
+    var b0 = baris[0].v.filter(function (v) { return v !== null; });
+    if (b0[0] === 0 && naik(b0) && b0.length >= 5 && b0[b0.length - 1] >= 60 && b0[b0.length - 1] <= 180) { beta = b0; i0 = 1; }
+    var sisa = baris.slice(i0).map(function (b) { return b.v.map(function (v) { return v === null ? 0 : v; }); });
+    if (beta) {
+      sisa.forEach(function (v) { if (v.length >= 2) { tan.push(v[0]); r.push(v.slice(1)); } });
+      // terbalik (kolom pertama = β, judul = tanγ)?
+      if (beta[beta.length - 1] <= 12.5 && tan[tan.length - 1] >= 60) {
+        var bT = tan, tT = beta, rT = tT.map(function (_, j) { return bT.map(function (_, i) { return r[i][j] || 0; }); });
+        beta = bT; tan = tT; r = rT;
+      }
+    } else {
+      var n = sisa[0].length;
+      if (n === BETA_STD.length + 1) { beta = BETA_STD; sisa.forEach(function (v) { tan.push(v[0]); r.push(v.slice(1)); }); }
+      else if (n <= BETA_STD.length && sisa.length <= TAN_STD.length) { beta = BETA_STD; sisa.forEach(function (v, i) { tan.push(TAN_STD[i]); r.push(v); }); }
+      else throw new Error('Baris judul sudut β (0 … 180) tidak ditemukan.');
+    }
+    if (tan[0] !== 0 || !naik(tan)) throw new Error('Kolom tan γ harus mulai 0 dan terus naik.');
+    if (!naik(beta)) throw new Error('Sudut β harus terus naik.');
+    r = r.map(function (row) { var o = []; for (var j = 0; j < beta.length; j++) { var x = Number(row[j]) || 0; if (x < 0) throw new Error('Nilai r tidak boleh negatif.'); o.push(x); } return o; });
+    var mx = 0; r.forEach(function (row) { row.forEach(function (x) { if (x > mx) mx = x; }); });
+    if (!(mx > 0)) throw new Error('Semua nilai r nol.');
+    var skala = mx > 2 ? 1e-4 : 1;
+    var t = { beta: beta, tan: tan, r: r.map(function (row) { return row.map(function (x) { return x * skala; }); }), skala: skala === 1 ? 'r' : 'r×10⁴' };
+    t.q0 = q0Tabel(t);
+    return t;
+  }
+  function rTabel(t, tg, b) {
+    var T = t.tan, B = t.beta; if (tg > T[T.length - 1]) return 0;
+    b = Math.max(0, Math.min(180, b));
+    var i = 0; while (i < T.length - 2 && tg > T[i + 1]) i++;
+    var j = 0; while (j < B.length - 2 && b > B[j + 1]) j++;
+    var u = (tg - T[i]) / (T[i + 1] - T[i]), w = (b - B[j]) / (B[j + 1] - B[j]);
+    u = Math.max(0, Math.min(1, u)); w = Math.max(0, Math.min(1, w));
+    var R = t.r;
+    return (R[i][j] * (1 - w) + R[i][j + 1] * w) * (1 - u) + (R[i + 1][j] * (1 - w) + R[i + 1][j + 1] * w) * u;
+  }
+  /** Q0 (koefisien luminansi rata-rata) dari tabel: rata-rata q = r/cos³γ atas sudut ruang tanγ ≤ tanγ maks */
+  function q0Tabel(t) {
+    var gM = Math.atan(t.tan[t.tan.length - 1]), n = 0, d = 0, dg = gM / 200;
+    for (var k = 0; k < 200; k++) {
+      var g = (k + 0.5) * dg, c = Math.cos(g), sn = Math.sin(g), tg = Math.tan(g);
+      for (var b = 0.5; b < 180; b += 1) { n += rTabel(t, tg, b) / (c * c * c) * sn; d += sn; }
+    }
+    return Math.round(n / d * 10000) / 10000;
+  }
+  /**
+   * Grid luminansi (cd/m²) untuk satu pengamat: mata 1,5 m, 60 m sebelum baris hitung pertama, di tengah lajur ke-`lajurIdx`.
+   * L = Σ I(C,γ) · r(β, tanγ) / H² × MF. Luminer sampai tanγ = batas tabel ikut dihitung.
+   */
+  function gridLuminansi(f, g, t, lajurIdx, nx, ny) {
+    var S = g.jarak, W = g.lebar, h = g.tinggi, mf = g.mf || 0.8, skala = g.skala || 1, tilt = (g.tilt || 0) * Math.PI / 180;
+    var bentang = g.konf === 'berselang' ? 2 * S : S, lajur = g.lajur || Math.max(1, Math.round(W / 3.5));
+    var dx = bentang / nx, dy = W / ny, jauh = h * t.tan[t.tan.length - 1];
+    var lampu = posisiLampu(g, Math.floor(-jauh / S) - 1, Math.ceil((bentang + jauh) / S) + 1);
+    var cosT = Math.cos(tilt), sinT = Math.sin(tilt), fak = mf * skala * (g.lpt === 2 && g.konf !== 'median' ? 2 : 1);
+    var ox = -60, oy = (lajurIdx + 0.5) * W / lajur, E = [];
+    for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) {
+      var px = (i + 0.5) * dx, py = (j + 0.5) * dy, l = 0, vx = ox - px, vy = oy - py, vn = Math.sqrt(vx * vx + vy * vy);
+      lampu.forEach(function (L) {
+        var hx = L.x - px, hy = L.y - py, dh = Math.sqrt(hx * hx + hy * hy), tg = dh / h;
+        if (tg > t.tan[t.tan.length - 1]) return;
+        var ax = px - L.x, ay = (py - L.y) * L.arah, az = -h;
+        var y2 = ay * cosT + az * sinT, z2 = -ay * sinT + az * cosT, d = Math.sqrt(dh * dh + h * h);
+        var gamma = Math.acos(Math.min(1, -z2 / d)) * 180 / Math.PI, C = Math.atan2(y2, ax) * 180 / Math.PI;
+        if (gamma >= 90 && f.V[f.V.length - 1] <= 90) return;
+        var b = dh < 1e-6 ? 0 : Math.acos(Math.max(-1, Math.min(1, (vx * hx + vy * hy) / (vn * dh)))) * 180 / Math.PI;
+        l += intensitas(f, gamma, C) * rTabel(t, tg, b) / (h * h);
+      });
+      E.push(l * fak);
+    }
+    return { nx: nx, ny: ny, dx: dx, dy: dy, E: E };
+  }
+  /** Luminansi semua pengamat (satu per lajur): Lavg, Uo, Ul per lajur + nilai terburuk (sesuai EN 13201-3) */
+  function luminansi(f, g, t, nx) {
+    var W = g.lebar, lajur = g.lajur || Math.max(1, Math.round(W / 3.5)), ny = 3 * lajur, r3 = function (v) { return Math.round(v * 1000) / 1000; }, r2 = function (v) { return Math.round(v * 100) / 100; };
+    var per = [];
+    for (var k = 0; k < lajur; k++) {
+      var G = gridLuminansi(f, g, t, k, nx, ny), s = 0, mn = Infinity, mx = 0;
+      G.E.forEach(function (v) { s += v; if (v < mn) mn = v; if (v > mx) mx = v; });
+      var avg = s / G.E.length, jt = 3 * k + 1, tMn = Infinity, tMx = 0;
+      for (var i = 0; i < nx; i++) { var v = G.E[jt * nx + i]; if (v < tMn) tMn = v; if (v > tMx) tMx = v; }
+      per.push({ lajur: k + 1, lavg: r3(avg), lmin: r3(mn), lmax: r3(mx), uo: avg > 0 ? r2(mn / avg) : 0, ul: tMx > 0 ? r2(tMn / tMx) : 0, grid: G });
+    }
+    var buruk = per.reduce(function (a, b) { return b.lavg < a.lavg ? b : a; }, per[0]);
+    return { per: per, lavg: buruk.lavg, lmin: buruk.lmin, lmax: buruk.lmax, lajurBuruk: buruk.lajur,
+      uo: Math.min.apply(null, per.map(function (p) { return p.uo; })), ul: Math.min.apply(null, per.map(function (p) { return p.ul; })), q0: t.q0 };
+  }
+
   /**
    * Hitung grid iluminansi.
    * g: { jarak, lebar, lajur, tinggi, overhang, tilt, konf, lpt, mf, skala (fluks katalog / fluks file, opsional), maksGrid, q0 }
@@ -200,11 +311,13 @@ var Fotometri = (function () {
     var eavg = jml / E.length, q0 = g.q0 || 0;
     var profil = [], pMin = [], pMaks = []; for (var ii = 0; ii < nx; ii++) { var s = 0, a = Infinity, z = 0; for (var jj = 0; jj < ny; jj++) { var e2 = E[jj * nx + ii]; s += e2; if (e2 < a) a = e2; if (e2 > z) z = e2; } profil.push(s / ny); pMin.push(a); pMaks.push(z); }
     var r2 = function (v) { return Math.round(v * 100) / 100; };
-    var ti = q0 ? silau(f, g, q0 * eavg / mf) : null;
+    var lum = g.tabelR ? luminansi(f, g, g.tabelR, nx) : null;
+    var ti = lum ? silau(f, g, lum.lavg / mf) : q0 ? silau(f, g, q0 * eavg / mf) : null;
     return {
+      lum: lum ? { metode: 'tabel', kelas: g.kelasR || '', q0: lum.q0, uo: lum.uo, ul: lum.ul, lajurBuruk: lum.lajurBuruk, per: lum.per.map(function (p) { return { lajur: p.lajur, lavg: p.lavg, lmin: p.lmin, lmax: p.lmax, uo: p.uo, ul: p.ul }; }) } : null,
       ti: ti, uo: eavg > 0 ? r2(mn / eavg) : null, minMaks: mx > 0 ? r2(mn / mx) : null,
       eavg: r2(eavg), emin: r2(mn), emax: r2(mx), rasio: mn > 0 ? r2(eavg / mn) : 999,
-      lavg: q0 ? Math.round(q0 * eavg * 1000) / 1000 : null, lmin: q0 ? Math.round(q0 * mn * 1000) / 1000 : null, lmax: q0 ? Math.round(q0 * mx * 1000) / 1000 : null,
+      lavg: lum ? lum.lavg : q0 ? Math.round(q0 * eavg * 1000) / 1000 : null, lmin: lum ? lum.lmin : q0 ? Math.round(q0 * mn * 1000) / 1000 : null, lmax: lum ? lum.lmax : q0 ? Math.round(q0 * mx * 1000) / 1000 : null,
       profil: profil.map(r2), profilMin: pMin.map(r2), profilMaks: pMaks.map(r2), grid: { nx: nx, ny: ny, dx: dx, dy: dy, E: E }, titik: nx * ny, bentang: bentang
     };
   }
@@ -226,7 +339,7 @@ var Fotometri = (function () {
     var std = hasil.grid, halus = hasil;
     if (f) { // grid gambar lebih rapat (±0,5 m × 0,25 m) agar garis kontur halus sampai tepi; angka tetap dari grid standar
       var gh = {}; Object.keys(g).forEach(function (k) { gh[k] = g[k]; });
-      gh.nx = Math.min(160, Math.ceil(hasil.bentang / 0.5)); gh.ny = Math.min(48, Math.max(8, Math.ceil(g.lebar / 0.25))); gh.maksGrid = gh.nx * gh.ny; gh.q0 = 0;
+      gh.nx = Math.min(160, Math.ceil(hasil.bentang / 0.5)); gh.ny = Math.min(48, Math.max(8, Math.ceil(g.lebar / 0.25))); gh.maksGrid = gh.nx * gh.ny; gh.q0 = 0; gh.tabelR = null;
       halus = hitung(f, gh);
     }
     var G = halus.grid, nx = G.nx, ny = G.ny, E = G.E, L = hasil.bentang, W = g.lebar;
@@ -306,7 +419,8 @@ var Fotometri = (function () {
   function svgIsoTegak(hasil, g, f, o) {
     o = o || {};
     var L = hasil.bentang, W = g.lebar, halus = hasil;
-    if (f) { var gh = {}; Object.keys(g).forEach(function (k) { gh[k] = g[k]; }); gh.nx = Math.min(160, Math.ceil(L / 0.5)); gh.ny = Math.min(48, Math.max(8, Math.ceil(W / 0.25))); gh.maksGrid = gh.nx * gh.ny; gh.q0 = 0; halus = hitung(f, gh); }
+    if (o.gridL) halus = { grid: o.gridL };
+    else if (f) { var gh = {}; Object.keys(g).forEach(function (k) { gh[k] = g[k]; }); gh.nx = Math.min(160, Math.ceil(L / 0.5)); gh.ny = Math.min(48, Math.max(8, Math.ceil(W / 0.25))); gh.maksGrid = gh.nx * gh.ny; gh.q0 = 0; gh.tabelR = null; halus = hitung(f, gh); }
     var mn = Infinity, mx = 0; halus.grid.E.forEach(function (v) { if (v < mn) mn = v; if (v > mx) mx = v; });
     var langkah = o.langkah || langkahKontur(mn, mn + (mx - mn) * 5 / 9), lv = [];
     for (var v = Math.ceil(mn / langkah) * langkah; v < mx; v += langkah) if (v > mn) lv.push(Math.round(v * 100) / 100);
@@ -330,7 +444,7 @@ var Fotometri = (function () {
     for (var xm = Math.ceil(xMin); xm <= xMax; xm++) tik += '<line x1="' + X(xm) + '" y1="' + yBawah + '" x2="' + X(xm) + '" y2="' + (yBawah + (xm % 5 ? 3 : 6)) + '" stroke="#111" stroke-width=".6"/>' + (xm % 5 ? '' : '<text x="' + X(xm) + '" y="' + (yBawah + 16) + '" font-size="8.5" text-anchor="middle">' + xm + '</text>');
     for (var ym = -4; ym <= L + 4; ym++) tik += '<line x1="' + (kiri - (ym % 5 ? 3 : 6)) + '" y1="' + Y(ym) + '" x2="' + kiri + '" y2="' + Y(ym) + '" stroke="#111" stroke-width=".6"/>' + (ym % 5 ? '' : '<text x="' + (kiri - 9) + '" y="' + (Y(ym) + 3) + '" font-size="8.5" text-anchor="end">' + ym + '</text>');
     tik += '<text x="' + ((kiri + lebarSvg) / 2) + '" y="' + (yBawah + 29) + '" font-size="9.5" text-anchor="middle">X (m)</text><text x="10" y="' + (atas + (L + 8) * sk / 2) + '" font-size="9.5" transform="rotate(-90 10 ' + (atas + (L + 8) * sk / 2) + ')" text-anchor="middle">Y (m)</text>';
-    return '<svg class="iso-tegak" viewBox="0 0 ' + lebarSvg.toFixed(0) + ' ' + tinggiSvg.toFixed(0) + '" width="' + lebarSvg.toFixed(0) + '" role="img" aria-label="Iso kontur iluminansi">' +
+    return '<svg class="iso-tegak" viewBox="0 0 ' + lebarSvg.toFixed(0) + ' ' + tinggiSvg.toFixed(0) + '" width="' + lebarSvg.toFixed(0) + '" role="img" aria-label="Iso kontur ' + (o.gridL ? 'luminansi' : 'iluminansi') + '">' +
       '<rect x="' + kiri + '" y="' + atas + '" width="' + (lebarSvg - kiri - 14) + '" height="' + ((L + 8) * sk) + '" fill="#fff"/>' +
       '<line x1="' + X(0) + '" y1="' + atas + '" x2="' + X(0) + '" y2="' + yBawah + '" stroke="#111"/><line x1="' + X(W) + '" y1="' + atas + '" x2="' + X(W) + '" y2="' + yBawah + '" stroke="#111"/>' +
       garis + label + lum + '<line x1="' + kiri + '" y1="' + yBawah + '" x2="' + (lebarSvg - 14) + '" y2="' + yBawah + '" stroke="#111"/><line x1="' + kiri + '" y1="' + atas + '" x2="' + kiri + '" y2="' + yBawah + '" stroke="#111"/>' + tik + '</svg>';
@@ -351,6 +465,6 @@ var Fotometri = (function () {
     }
     return { min: hasil.emin, maks: mx };
   }
-  return { baca: baca, bacaIes: bacaIes, bacaLdt: bacaLdt, intensitas: intensitas, fluksTotal: fluksTotal, silau: silau, info: info, kurvaPolar: kurvaPolar, hitung: hitung, gambarIsolux: gambarIsolux, svgIsolux: svgIsolux, svgIsoTegak: svgIsoTegak, kontur: kontur, langkahKontur: langkahKontur };
+  return { baca: baca, bacaIes: bacaIes, bacaLdt: bacaLdt, intensitas: intensitas, fluksTotal: fluksTotal, silau: silau, info: info, kurvaPolar: kurvaPolar, hitung: hitung, gambarIsolux: gambarIsolux, svgIsolux: svgIsolux, svgIsoTegak: svgIsoTegak, kontur: kontur, bacaTabelR: bacaTabelR, rTabel: rTabel, q0Tabel: q0Tabel, gridLuminansi: gridLuminansi, luminansi: luminansi, langkahKontur: langkahKontur };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Fotometri;

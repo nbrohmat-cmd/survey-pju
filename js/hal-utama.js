@@ -106,7 +106,7 @@ Router.daftar('dashboard', {
 });
 function statKartu(ik, label, nilai, warna, mini) { return '<div class="card stat' + (mini ? ' mini' : '') + '"><span class="ikon-bulat ' + (warna || '') + '">' + I(ik) + '</span><div><small>' + label + '</small><b>' + nilai + '</b></div></div>'; }
 function perhatian(ik, w, judul, sub, n, href) { return '<a class="it" ' + (href ? 'href="' + href + '"' : '') + '><span class="ikon-bulat ' + w + '">' + I(ik) + '</span><div style="min-width:0"><b>' + judul + '</b><small>' + esc(sub) + '</small></div><span class="kanan" style="color:' + (n ? (w === 'kuning' ? '#B45309' : 'var(--danger)') : 'var(--muted)') + '">' + n + '</span></a>'; }
-var LABEL_AKSI = { STATUS_SIMULASI: 'menyelesaikan survei (lanjut simulasi)', SIMPAN_SIMULASI: 'menyimpan simulasi pencahayaan', VERIFIKASI_SIMULASI: 'memverifikasi simulasi', BATAL_VERIFIKASI: 'membatalkan verifikasi simulasi', SIMPAN_ENERGI: 'menghitung daya PLN panel', TAMBAH_KATALOG: 'menambah lampu katalog', UBAH_KATALOG: 'mengubah lampu katalog', UNGGAH_IES: 'mengunggah file fotometri', TAMBAH_DOKUMEN: 'menambah data dukung', HAPUS_DOKUMEN: 'menghapus data dukung', MIGRASI_LAMPU: 'memigrasikan data lampu', HITUNG_ULANG_SIMULASI: 'menghitung ulang simulasi', TAMBAH_TITIK: 'menandai titik baru', UBAH_TITIK: 'mengubah titik', HAPUS_TITIK: 'menghapus titik', FOTO_TITIK: 'mengunggah foto tiang', BUAT_PROYEK: 'membuat proyek', UBAH_PROYEK: 'mengubah proyek', BUAT_RUAS: 'menambah ruas', UBAH_RUAS: 'mengubah ruas', HAPUS_RUAS: 'menghapus ruas', UBAH_PARAMETER: 'mengubah toleransi/jarak standar', STATUS_AJUKAN: 'mengajukan survey', STATUS_REVISI: 'meminta revisi', STATUS_SETUJUI: 'menyetujui survey', STATUS_KUNCI: 'mengunci laporan final', STATUS_MULAI: 'memulai survey', STATUS_BUKA: 'membuka kunci proyek', CATATAN_REVIEW: 'menulis catatan review', LOGIN: 'masuk', EKSPOR_KML: 'mengunduh KML', PENGATURAN: 'mengubah pengaturan', TAMBAH_PENGGUNA: 'menambah pengguna', UBAH_PENGGUNA: 'mengubah pengguna', MIGRASI: 'menjalankan migrasi data' };
+var LABEL_AKSI = { STATUS_SIMULASI: 'menyelesaikan survei (lanjut simulasi)', SIMPAN_SIMULASI: 'menyimpan simulasi pencahayaan', VERIFIKASI_SIMULASI: 'memverifikasi simulasi', BATAL_VERIFIKASI: 'membatalkan verifikasi simulasi', SIMPAN_ENERGI: 'menghitung daya PLN panel', TAMBAH_KATALOG: 'menambah lampu katalog', UBAH_KATALOG: 'mengubah lampu katalog', UNGGAH_IES: 'mengunggah file fotometri', TAMBAH_DOKUMEN: 'menambah data dukung', HAPUS_DOKUMEN: 'menghapus data dukung', MIGRASI_LAMPU: 'memigrasikan data lampu', HITUNG_ULANG_SIMULASI: 'menghitung ulang simulasi', TAMBAH_TITIK: 'menandai titik baru', UBAH_TITIK: 'mengubah titik', HAPUS_TITIK: 'menghapus titik', FOTO_TITIK: 'mengunggah foto tiang', BUAT_PROYEK: 'membuat proyek', UBAH_PROYEK: 'mengubah proyek', BUAT_RUAS: 'menambah ruas', UBAH_RUAS: 'mengubah ruas', HAPUS_RUAS: 'menghapus ruas', UBAH_PARAMETER: 'mengubah toleransi/jarak standar', STATUS_AJUKAN: 'mengajukan survey', STATUS_REVISI: 'meminta revisi', STATUS_SETUJUI: 'menyetujui survey', STATUS_KUNCI: 'mengunci laporan final', STATUS_MULAI: 'memulai survey', STATUS_BUKA: 'membuka kunci proyek', CATATAN_REVIEW: 'menulis catatan review', LOGIN: 'masuk', EKSPOR_KML: 'mengunduh KML', PENGATURAN: 'mengubah pengaturan', TAMBAH_PENGGUNA: 'menambah pengguna', UBAH_PENGGUNA: 'mengubah pengguna', MIGRASI: 'menjalankan migrasi data', TABEL_R: 'mengubah tabel r permukaan jalan' };
 function aktivitasHtml(a) {
   var ik = /TITIK/.test(a.aksi) ? 'pin-plus' : /SETUJUI|KUNCI/.test(a.aksi) ? 'check-circle' : /REVISI|CATATAN/.test(a.aksi) ? 'message' : 'activity';
   return '<div class="it"><span class="ikon-bulat">' + I(ik) + '</span><div><b>' + esc(a.nama) + '</b> ' + esc(LABEL_AKSI[a.aksi] || a.aksi.toLowerCase().replace(/_/g, ' ')) + '<small>' + relatif(a.waktu) + '</small></div></div>';
@@ -336,7 +336,7 @@ Router.daftar('pengaturan', {
   muat: function () { return [['pengaturan.get', {}]]; },
   render: function (ctx) {
     var st = ctx.st; st.tab = st.tab || 'umum';
-    return (st.tab === 'log' ? Promise.all([Q('pengaturan.get', {}), Q('log.list', { limit: 300 }, { ttl: 10000 })]) : Promise.all([Q('pengaturan.get', {})])).then(function (h) {
+    return (st.tab === 'log' ? Promise.all([Q('pengaturan.get', {}), Q('log.list', { limit: 300 }, { ttl: 10000 })]) : st.tab === 'teknik' ? Promise.all([Q('pengaturan.get', {}), muatTabelR()]) : Promise.all([Q('pengaturan.get', {})])).then(function (h) {
       if (ctx.basi()) return;
       var s = h[0];
       var tabs = '<div class="tabs">' + [['umum', 'Pengaturan'], ['teknik', 'Simulasi & Energi'], ['referensi', 'Acuan & Daya PLN'], ['log', 'Log Aktivitas'], ['migrasi', 'Migrasi Data']].map(function (t) { return '<button class="' + (st.tab === t[0] ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
@@ -359,7 +359,12 @@ Router.daftar('pengaturan', {
           '<label class="fld"><span>Metode VA default</span><select class="inp" name="Metode_VA_Default">' + opsiSelect([{ v: 'cos_margin', t: 'Faktor daya + margin (disarankan)' }, { v: 'cos', t: 'Faktor daya saja' }, { v: 'faktor', t: 'Faktor pengali tetap' }], s.Metode_VA_Default || 'cos_margin') + '</select></label>' +
           '<div class="grid2">' + ang('Faktor_Daya_Default', 'Faktor daya (cos φ)', '', '0.01') + ang('Margin_VA_Default_%', 'Margin VA', '%', '1') + ang('Faktor_VA_Default', 'Faktor pengali VA', '×', '0.01', 'Dipakai bila metode "faktor".') + ang('Faktor_Kebutuhan_Default', 'Faktor kebutuhan', '', '0.01') + ang('Faktor_Rugi_Driver_Default', 'Rugi driver', '%', '0.1') + ang('Ambang_3_Fasa_VA', 'Ambang 3 fasa', 'VA', '100', 'Di atas ini usulan otomatis 3 fasa (bisa dipaksa 1/3 fasa per panel).') + ang('Jam_Nyala_Default_jam', 'Jam nyala per hari', 'jam', '0.5') + ang('Hari_Per_Bulan', 'Hari per bulan', 'hari', '1') + '</div>' +
           ang('Tarif_PLN_per_kWh', 'Tarif PLN default', 'Rp/kWh', '0.01', 'Kosongkan bila belum diketahui. Tarif proyek menimpa nilai ini.') +
-          '<div class="toolbar"><button class="btn primary" type="submit">' + I('check') + ' Simpan</button></div></div></form>';
+          '<div class="toolbar"><button class="btn primary" type="submit">' + I('check') + ' Simpan</button></div></div></form>' +
+          '<div class="card" style="margin-top:16px"><div class="card-h"><div><h3>Tabel r permukaan jalan</h3><p>Koefisien luminansi tereduksi per kelas. Dipakai menghitung luminansi (Lavg, Uo, Ul), TI, dan iso kontur luminansi di Simulasi & Laporan.</p></div><span class="ikon-bulat">' + I('layers') + '</span></div>' +
+          '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kelas</th><th>Sumber</th><th class="r">Q0</th><th>Ukuran</th><th>Diunggah</th><th></th></tr></thead><tbody>' +
+          ['R1', 'R2', 'R3', 'R4'].map(function (k) { var t = (h[1] || {})[k]; return '<tr><td><b>' + k + '</b></td><td>' + (t ? esc(t.nama) : '<span class="muted">belum ada (Lavg memakai perkiraan Q0 × E)</span>') + '</td><td class="r">' + (t ? fAngka(t.q0, 3) : '–') + '</td><td>' + (t ? t.tan.length + ' tanγ × ' + t.beta.length + ' β' : '–') + '</td><td>' + (t ? fTgl(t.diubah, 1) : '–') + '</td><td class="r" style="white-space:nowrap"><button class="btn btn-sm" type="button" data-unggahr="' + k + '">' + I('upload') + ' ' + (t ? 'Ganti' : 'Unggah') + '</button>' + (t ? ' <button class="btn btn-sm" type="button" data-hapusr="' + k + '" aria-label="Hapus tabel ' + k + '">' + I('trash') + '</button>' : '') + '</td></tr>'; }).join('') +
+          '</tbody></table></div><input type="file" id="fileR" accept=".csv,.txt,.tab,.rtb,.dat,text/plain" hidden>' +
+          '<p class="bantu" style="margin-top:8px">Format: CSV/TXT (bisa disalin dari Excel). Baris pertama sudut β 0 … 180, lalu tiap baris tan γ diikuti nilai r (boleh r×10⁴ seperti tabel CIE). Tanpa baris judul juga bisa: 20 nilai per baris mengikuti β dan tan γ standar CIE. Ambil dari tabel CIE 144 / DIALux / data pabrikan atau hasil ukur. Q0 dihitung dari tabel sebagai pengecekan (R1 ≈ 0,10, R2 ≈ 0,07, R3 ≈ 0,07, R4 ≈ 0,08).</p></div>';
       }
       if (st.tab === 'referensi') {
         var R0 = refData(null), cols = st.refTab === 'daya' ? [['Daya_VA', 'Daya (VA)', 'number'], ['Fase', 'Fasa', 'number'], ['Arus_MCB_A', 'MCB (A)', 'number'], ['Aktif', 'Aktif', 'text']] : [['Sumber', 'Sumber', 'text'], ['Klasifikasi_Jalan', 'Klasifikasi Jalan', 'text'], ['Konflik_Pejalan', 'Konflik', 'text'], ['Kelas_R', 'Kelas R', 'text'], ['Eavg_Target_lux', 'Eavg (lux)', 'number'], ['Rasio_Eavg_Emin_Maks', 'Rasio maks', 'number'], ['Lavg_Target_cd_m2', 'Lavg (cd/m²)', 'number'], ['Catatan', 'Catatan', 'text']];
@@ -385,6 +390,28 @@ Router.daftar('pengaturan', {
         $('[data-segar]', ctx.el).onclick = function () { Data.hapusSemua(); Q('pengaturan.get', { _fresh: true }).then(function () { toast('Data dimuat ulang. Bila Anda mengedit langsung di Sheets, jalankan juga bersihkanCache() di Apps Script.', 'info', 6000); }); };
       }
       if (st.tab === 'teknik') {
+        var kelasR = '', inR = $('#fileR', ctx.el);
+        inR.onchange = function () {
+          var fl = inR.files && inR.files[0]; inR.value = ''; if (!fl) return;
+          if (fl.size > 200000) return toast('File tabel r terlalu besar.', 'warning');
+          var rd = new FileReader();
+          rd.onload = function () {
+            var teks = String(rd.result || ''), t;
+            try { t = Fotometri.bacaTabelR(teks); } catch (er) { return toast('Tabel r tidak terbaca: ' + er.message, 'error', 6000); }
+            konfirmasi('Simpan tabel r ' + kelasR + '?', esc(fl.name) + ': ' + t.tan.length + ' baris tan γ × ' + t.beta.length + ' sudut β (' + t.skala + '). Q0 dari tabel = <b>' + fAngka(t.q0, 3) + '</b>' + (Hitung.Q0[kelasR] && Math.abs(t.q0 - Hitung.Q0[kelasR]) > 0.03 ? '<br><span style="color:#B45309">Q0 berbeda jauh dari nilai standar ' + kelasR + ' (' + fAngka(Hitung.Q0[kelasR], 2) + '). Periksa kembali file.</span>' : '') + '<br>Semua simulasi ruas kelas ' + kelasR + ' memakai tabel ini saat dihitung ulang.', 'Simpan', '', 'database').then(function (ya) {
+              if (!ya) return;
+              T('tabelr.save', { kelas: kelasR, teks: teks, nama: fl.name }, { sesudah: [['tabelr.list', {}]] }).then(function () { toast('Tabel r ' + kelasR + ' disimpan.'); Router.tampilkan({ diam: true }); }, galatKeToast);
+            });
+          };
+          rd.readAsText(fl);
+        };
+        ctx.el.addEventListener('click', function (e) {
+          var u = e.target.closest('[data-unggahr]'); if (u) { kelasR = u.dataset.unggahr; inR.click(); return; }
+          var d = e.target.closest('[data-hapusr]'); if (d) {
+            var k = d.dataset.hapusr;
+            konfirmasi('Hapus tabel r ' + k + '?', 'Luminansi kelas ' + k + ' kembali memakai perkiraan Q0 × E.', 'Hapus', 'danger', 'trash').then(function (ya) { if (ya) T('tabelr.save', { kelas: k, teks: '' }, { sesudah: [['tabelr.list', {}]] }).then(function () { toast('Tabel r ' + k + ' dihapus.'); Router.tampilkan({ diam: true }); }, galatKeToast); });
+          }
+        });
         var ft = $('#fTek', ctx.el);
         ft.addEventListener('submit', function (e) { e.preventDefault(); var btn = $('button[type=submit]', ft); btn.classList.add('sibuk'); T('pengaturan.save', nilaiForm(ft), { sesudah: [['pengaturan.get', {}], ['auth.boot', {}]], lengkap: true }).then(function (r) { if (r.sesudah[1] && r.sesudah[1].ok) Sesi.terapkanBoot(r.sesudah[1].data); toast('Pengaturan simulasi & energi disimpan' + (r.data.dihitungUlang ? '. ' + r.data.dihitungUlang + ' proyek dihitung ulang.' : '.')); }, galatKeToast).then(function () { btn.classList.remove('sibuk'); }); });
       }

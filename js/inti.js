@@ -2,7 +2,7 @@
  * sesi, router instan, toast & modal. Pola gas-scale-turbo2. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '2.0.5';
+var VERSI_APP = '2.0.6';
 
 /* ---------- utilitas */
 function $(s, r) { return (r || document).querySelector(s); }
@@ -99,6 +99,62 @@ function nilaiForm(el) {
   return o;
 }
 
+/* ---------- pembaruan aplikasi: banner bila server lebih baru dari tampilan / service worker baru menunggu */
+function bandingVersi(a, b) {
+  var x = String(a || '').split('.'), y = String(b || '').split('.');
+  for (var i = 0; i < 3; i++) { var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
+var Pembaruan = {
+  tampil: false,
+  cek: function (vServer) {
+    if (!vServer || bandingVersi(vServer, VERSI_APP) <= 0) { try { sessionStorage.removeItem('pju_upd_coba'); } catch (e) { } return; }
+    var coba = '';
+    try { coba = sessionStorage.getItem('pju_upd_coba') || ''; } catch (e) { }
+    this.banner(coba === vServer
+      ? 'Server sudah versi ' + vServer + ', tetapi berkas tampilan di GitHub masih ' + VERSI_APP + '. Ganti berkas frontend di GitHub lalu muat ulang.'
+      : 'Versi baru ' + vServer + ' tersedia (tampilan ini ' + VERSI_APP + ').', vServer);
+  },
+  banner: function (pesan, v) {
+    try { if (sessionStorage.getItem('pju_upd_nanti') === (v || 'sw')) return; } catch (e) { }
+    var el = document.getElementById('bannerUpd');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'bannerUpd'; el.className = 'banner-upd'; el.setAttribute('role', 'status');
+      el.innerHTML = '<span class="bu-teks"></span><button type="button" class="btn btn-sm bu-muat">Muat ulang</button><button type="button" class="bu-tutup" aria-label="Nanti saja">×</button>';
+      document.body.appendChild(el);
+      el.querySelector('.bu-muat').onclick = function () { Pembaruan.muatUlang(el.getAttribute('data-v')); };
+      el.querySelector('.bu-tutup').onclick = function () { try { sessionStorage.setItem('pju_upd_nanti', el.getAttribute('data-v') || 'sw'); } catch (e) { } el.remove(); Pembaruan.tampil = false; };
+    }
+    el.setAttribute('data-v', v || 'sw');
+    el.querySelector('.bu-teks').textContent = pesan;
+    this.tampil = true;
+  },
+  /* Hapus cache aset (tile peta dipertahankan), perbarui service worker, lalu muat ulang tanpa cache HTTP. */
+  muatUlang: function (v) {
+    try { if (v && v !== 'sw') sessionStorage.setItem('pju_upd_coba', v); } catch (e) { }
+    var tugas = [];
+    if (window.caches && caches.keys) tugas.push(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n.indexOf('tile') < 0; }).map(function (n) { return caches.delete(n); })); }));
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) tugas.push(navigator.serviceWorker.getRegistration().then(function (r) { if (!r) return; if (r.waiting) r.waiting.postMessage('lewati'); return r.update(); }));
+    var selesai = function () { var u = location.pathname + '?r=' + Date.now() + location.hash; location.replace(u); };
+    Promise.all(tugas.map(function (t) { return t.catch(function () { }); })).then(selesai, selesai);
+    setTimeout(selesai, 4000);
+  },
+  /* Dipanggil saat app mulai: daftarkan SW tanpa cache HTTP & pantau versi baru yang menunggu. */
+  pasangSw: function () {
+    if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      var lapor = function (w) { if (w && navigator.serviceWorker.controller) Pembaruan.banner('Versi baru aplikasi sudah diunduh.', 'sw'); };
+      if (reg.waiting) lapor(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var w = reg.installing; if (!w) return;
+        w.addEventListener('statechange', function () { if (w.state === 'installed' || w.state === 'activated') lapor(w); });
+      });
+      reg.update().catch(function () { });
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () { }); });
+    }).catch(function () { });
+  }
+};
+
 /* ---------- klien API */
 var BACA = {};
 function aksiBaca(d) { d.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
@@ -118,7 +174,7 @@ var API = {
       if (!o.diam) Muat.selesai();
       if (res.tokenBaru) Sesi.simpanToken(res.tokenBaru);
       if (res.ms != null) self.lastMs = res.ms;
-      if (res.v) self.versiServer = res.v;
+      if (res.v) { self.versiServer = res.v; Pembaruan.cek(res.v); }
       if (res.nq > 0) kurasNotif();
       if (!res.ok) {
         var er = res.error || {};

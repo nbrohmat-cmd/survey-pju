@@ -145,7 +145,7 @@ var App = {
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Sesi.me) Offline.sinkron(); });
 
     // PWA
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(function () { });
+    Pembaruan.pasangSw();
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); App.pasangPrompt = e; });
 
     // halaman publik verifikasi QR (tanpa login)

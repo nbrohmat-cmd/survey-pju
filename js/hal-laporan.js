@@ -150,9 +150,10 @@ Router.daftar('laporan', {
         $$('.lap-iso', ctx.el).forEach(function (el) {
           var r = ruasPilih.filter(function (x) { return x.ID_Ruas === el.dataset.ruas; })[0], x = r && simR[r.ID_Ruas], km = x && katMap[x.ID_Lampu];
           if (!km) return;
-          Q('katalog.ies', { id: km.ID_Lampu }, { ttl: 3600000 }).then(function (d) {
+          Promise.all([Q('katalog.ies', { id: km.ID_Lampu }, { ttl: 3600000 }), muatTabelR()]).then(function (hs2) {
             if (ctx.basi()) return;
-            var f = Fotometri.baca(d.isi, d.nama), g = { jarak: Hitung.num(x.Jarak_m), lebar: Hitung.num(x.Lebar_Jalan_m || r.Lebar_Jalan_m), lajur: Hitung.num(x.Jumlah_Lajur || r.Jumlah_Lajur), tinggi: Hitung.num(x.Tinggi_Pasang_m), overhang: Hitung.num(x.Overhang_m), tilt: Hitung.num(x.Tilt_deg), konf: x.Konfigurasi, lpt: Hitung.num(x.Lampu_per_Titik) || 1, mf: Hitung.num(x.Faktor_Pemeliharaan) || 0.8, maksGrid: Sesi.setelan().maksGrid || 3000, q0: Hitung.Q0[r.Kelas_R] || 0 };
+            var d = hs2[0], tR = (hs2[1] || {})[String(r.Kelas_R || '').toUpperCase()] || null;
+            var f = Fotometri.baca(d.isi, d.nama), g = { jarak: Hitung.num(x.Jarak_m), lebar: Hitung.num(x.Lebar_Jalan_m || r.Lebar_Jalan_m), lajur: Hitung.num(x.Jumlah_Lajur || r.Jumlah_Lajur), tinggi: Hitung.num(x.Tinggi_Pasang_m), overhang: Hitung.num(x.Overhang_m), tilt: Hitung.num(x.Tilt_deg), konf: x.Konfigurasi, lpt: Hitung.num(x.Lampu_per_Titik) || 1, mf: Hitung.num(x.Faktor_Pemeliharaan) || 0.8, maksGrid: Sesi.setelan().maksGrid || 3000, q0: Hitung.Q0[r.Kelas_R] || 0, tabelR: tR, kelasR: r.Kelas_R };
             var h = Fotometri.hitung(f, g);
             el.innerHTML = isoKonturLapHtml(h, g, f, r, km, x);
           }).catch(function () { el.innerHTML = '<p class="muted kecil">Peta isolux tidak bisa dimuat (file IES tidak terbaca).</p>'; });
@@ -203,6 +204,7 @@ function isoKonturLapHtml(h, g, f, r, km, x) {
       (h.ti != null ? baris('TI', fx(h.ti, 1) + ' %') : '') + baris('Permukaan jalan', r.Kelas_R ? 'CIE ' + esc(r.Kelas_R) + (Hitung.Q0[r.Kelas_R] ? ', Q0 = ' + fx(Hitung.Q0[r.Kelas_R], 3) : '') : '–') +
       baris('Luminer', '<span style="color:#DC2626">■→</span> ' + esc((km.Merek ? km.Merek + ' ' : '') + km.Tipe) + (g.lpt > 1 ? ' ×' + g.lpt : '')) + baris('Susunan', 'Tinggi ' + fx(g.tinggi) + ' m · jarak ' + fx(g.jarak) + ' m · overhang ' + fx(g.overhang) + ' m · tilt ' + fx(g.tilt, 0) + '°') + '</table>' +
     '<table class="iso-lap-t"><thead><tr><th>Rata-rata</th><th>Minimum</th><th>Maksimum</th><th>Min/Rata</th><th>Min/Maks</th><th>Faktor pemeliharaan</th></tr></thead><tbody><tr><td>' + fx(h.eavg) + '</td><td>' + fx(h.emin) + '</td><td>' + fx(h.emax) + '</td><td>' + fx(h.uo, 2) + '</td><td>' + fx(h.minMaks, 2) + '</td><td>' + fx(g.mf, 2) + '</td></tr></tbody></table>' +
-    (h.lavg ? '<p class="muted kecil">Luminansi rata-rata perkiraan (Q0 × E): ' + fx(h.lavg, 2) + ' cd/m². Iso kontur luminansi gaya CalcuLuX butuh tabel r permukaan jalan, belum tersedia di aplikasi.</p>' : '') +
-    '</div></div><h4 class="lap-iso-h" style="margin-top:12px">Grafik iluminansi minimum · rata-rata · maksimum sepanjang jalan (lux)</h4>' + grafikMinMaks(h, Hitung.num(x.Eavg_Target), { lebar: 760, tinggi: 210 }) + '</div>';
+    (h.lavg && !h.lum ? '<p class="muted kecil">Luminansi rata-rata perkiraan (Q0 × E): ' + fx(h.lavg, 2) + ' cd/m². Iso kontur luminansi tampil setelah tabel r kelas ' + esc(r.Kelas_R || 'R') + ' diunggah di Pengaturan → Simulasi & Energi.</p>' : '') +
+    '</div></div><h4 class="lap-iso-h" style="margin-top:12px">Grafik iluminansi minimum · rata-rata · maksimum sepanjang jalan (lux)</h4>' + grafikMinMaks(h, Hitung.num(x.Eavg_Target), { lebar: 760, tinggi: 210 }) +
+    (h.lum ? '<h4 class="lap-iso-h" style="margin-top:14px">Hasil Perhitungan · Iso Kontur Luminansi L · ' + esc(r.Nama_Jalan) + '</h4>' + isoLuminansiHtml(h, g, f, { tinggi: 430 }) : '') + '</div>';
 }

@@ -28,6 +28,28 @@ function isoluxHtml(h, g, f, mf, o) {
     '<p class="muted kecil" style="margin:6px 0 0">Iluminansi horizontal (lux) metode titik EN 13201-3 / SNI 7391: grid ' + h.grid.nx + ' × ' + h.grid.ny + ' titik di antara dua tiang (' + fx(h.grid.dx, 2) + ' m × ' + fx(h.grid.dy, 2) + ' m). Kotak merah = tiang.</p></div>';
 }
 /**
+ * Iso kontur luminansi (cd/m²) gaya CalcuLuX: grid halus untuk pengamat dengan Lavg terendah + tabel per pengamat (Lavg, Uo, Ul).
+ * Butuh h.lum (hasil Fotometri.hitung dengan g.tabelR). o: { tinggi }
+ */
+function isoLuminansiHtml(h, g, f, o) {
+  o = o || {};
+  var lum = h.lum; if (!lum || !g.tabelR) return '';
+  var fx = function (v, k) { return v == null || isNaN(v) ? '–' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: k == null ? 2 : k }); };
+  var nx = Math.min(160, Math.ceil(h.bentang / 0.5)), ny = Math.min(48, Math.max(8, Math.ceil(g.lebar / 0.25)));
+  var G = Fotometri.gridLuminansi(f, g, g.tabelR, (lum.lajurBuruk || 1) - 1, nx, ny);
+  var t = g.tabelR;
+  return '<div class="iso-lap-g"><div class="iso-lap-svg">' + Fotometri.svgIsoTegak(h, g, f, { gridL: G, tinggi: o.tinggi || 430 }) + '</div><div>' +
+    '<table class="ring-tbl"><tr><td>Perhitungan</td><td>: Luminansi permukaan jalan (cd/m²), pengamat 1,5 m · 60 m di depan</td></tr>' +
+    '<tr><td>Gambar</td><td>: pengamat lajur ' + (lum.lajurBuruk || 1) + ' (L<sub>avg</sub> terendah)</td></tr>' +
+    '<tr><td>Tabel r</td><td>: ' + esc(g.kelasR ? 'CIE ' + g.kelasR : '') + (t.nama ? ' · ' + esc(t.nama) : '') + ' · Q0 = ' + fx(t.q0, 3) + '</td></tr></table>' +
+    '<table class="iso-lap-t"><thead><tr><th>Pengamat</th><th>L<sub>avg</sub></th><th>L<sub>min</sub></th><th>L<sub>maks</sub></th><th>U<sub>o</sub></th><th>U<sub>l</sub></th></tr></thead><tbody>' +
+    lum.per.map(function (p) { return '<tr><td>Lajur ' + p.lajur + '</td><td>' + fx(p.lavg) + '</td><td>' + fx(p.lmin) + '</td><td>' + fx(p.lmax) + '</td><td>' + fx(p.uo) + '</td><td>' + fx(p.ul) + '</td></tr>'; }).join('') +
+    '</tbody></table><p class="muted kecil" style="margin:6px 0 0">U<sub>o</sub> = L<sub>min</sub>/L<sub>avg</sub>, U<sub>l</sub> = L<sub>min</sub>/L<sub>maks</sub> di garis tengah lajur pengamat. Nilai terburuk dipakai untuk penilaian (EN 13201-3). Faktor pemeliharaan ' + fx(g.mf, 2) + '. Interpolasi linier tabel r.</p></div></div>';
+}
+function f2d(v) { return Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 }); }
+/** Tabel r per kelas dari Pengaturan (dimuat sekali per sesi) */
+function muatTabelR() { return Q('tabelr.list', {}, { ttl: 600000 }).catch(function () { return {}; }); }
+/**
  * Ringkasan simulasi gaya laporan DIALux: data luminer, potongan melintang (H, O, W, tilt), denah jarak (S),
  * parameter jalan, dan angka kualitas (TI, iluminansi horizontal, keseragaman, luminansi). Dipakai di halaman Simulasi dan Laporan.
  * d: { lampu, jumlah, fluks, watt, sumber, metode, mf, lebar, lajur, kelasR, konf, tinggi, jarak, overhang, tilt, hasil:{eavg,emin,emax,uo,minMaks,lavg,ti,rasio}, target }
@@ -88,13 +110,13 @@ function ringkasanSimHtml(d) {
       baris('Metode grid', '', d.metode === 'IES' ? 'Iluminansi EN 13201-3 (file ' + esc(d.sumber || 'IES') + ')' : 'Metode lumen (estimasi rata-rata)') + baris('Faktor pemeliharaan', '', fx(d.mf, 2)) + '</table>' +
     '<div class="ring-gbr"><div>' + svgPot + '</div><div>' + svgDenah + '</div></div>' +
     '<table class="ring-tbl">' + baris('Badan jalan', '', W ? 'Satu jalur, ' + fx(lajur, 0) + ' lajur' : '–') + baris('Lebar jalan', '(W)', fx(W, 2) + ' m') +
-      baris('Tabel refleksi', '', d.kelasR ? 'CIE ' + esc(d.kelasR) : '–') + baris('Q0 tabel', '', q0 ? fx(q0, 3) : '–') + baris('Instalasi', '', esc(namaKonf)) +
+      baris('Tabel refleksi', '', d.kelasR ? 'CIE ' + esc(d.kelasR) : '–') + baris('Q0 tabel', '', hs.lum && hs.lum.q0 ? fx(hs.lum.q0, 3) + ' (tabel r)' : q0 ? fx(q0, 3) : '–') + baris('Instalasi', '', esc(namaKonf)) +
       baris('Tinggi pasang', '(H)', fx(H, 2) + ' m') + baris('Jarak tiang', '(S)', fx(S, 2) + ' m') + baris('Overhang', '(O)', fx(O, 2) + ' m') + '</table>' +
     '<p class="ring-sub">Angka kualitas keseluruhan untuk susunan jalan di atas.</p>' +
     '<div class="ring-kual"><div><b>Silau</b><table class="ring-tbl">' + baris('TI (threshold increment)', '', hs.ti != null && hs.ti !== '' ? fx(hs.ti, 1) + ' %' + ok(hs.ti <= 15) : (d.metode === 'IES' ? 'perlu kelas R' : 'perlu grid IES')) + '</table></div>' +
       '<div><b>Iluminansi horizontal</b><table class="ring-tbl">' + baris('Rata-rata', '', fx(hs.eavg) + ' lux' + (tg.eavg ? ok(hs.eavg >= tg.eavg) : '')) + baris('Minimum', '', fx(hs.emin) + ' lux') + baris('Maksimum', '', fx(hs.emax) + ' lux') +
-      baris('Minimum/Maksimum', '', fx(mm, 2)) + baris('Minimum/Rata-rata (U<sub>o</sub>)', '', fx(uo, 2) + (tg.rasio && uo ? ok(1 / uo <= tg.rasio) : '')) + baris('Luminansi rata-rata', '', hs.lavg ? fx(hs.lavg, 2) + ' cd/m²' + (tg.lavg ? ok(hs.lavg >= tg.lavg) : '') : '–') + '</table></div></div>' +
-    '<p class="ring-cat">TI dihitung dari file fotometri (pengamat 1,5 m, sudut layar 20°, EN 13201-3) dengan L<sub>avg</sub> perkiraan Q0 × E; batas umum TI ≤ 15 %. Metode lumen tidak menghasilkan Emin, Emax, dan TI.</p></div>';
+      baris('Minimum/Maksimum', '', fx(mm, 2)) + baris('Minimum/Rata-rata (U<sub>o</sub>)', '', fx(uo, 2) + (tg.rasio && uo ? ok(1 / uo <= tg.rasio) : '')) + baris('Luminansi rata-rata', '', hs.lavg ? fx(hs.lavg, 2) + ' cd/m²' + (tg.lavg ? ok(hs.lavg >= tg.lavg) : '') : '–') + (hs.lum ? baris('Luminansi U<sub>o</sub> / U<sub>l</sub>', '', fx(hs.lum.uo, 2) + ' / ' + fx(hs.lum.ul, 2)) : '') + '</table></div></div>' +
+    '<p class="ring-cat">TI dihitung dari file fotometri (pengamat 1,5 m, sudut layar 20°, EN 13201-3) dengan L<sub>avg</sub> ' + (hs.lum ? 'dari tabel r' : 'perkiraan Q0 × E (unggah tabel r di Pengaturan agar luminansi dihitung penuh)') + '; batas umum TI ≤ 15 %. Metode lumen tidak menghasilkan Emin, Emax, dan TI.</p></div>';
 }
 /**
  * Grafik min–rata–maks sepanjang jalan (tiap kolom grid: nilai terendah, rata-rata, tertinggi melintang jalan),
@@ -260,7 +282,8 @@ function renderSimulasi(ctx, b) {
         if (hasil.eavg < target.eavg) rek.push('Eavg kurang ' + Math.round((1 - hasil.eavg / target.eavg) * 100) + '%: rapatkan jarak ke ≤ ' + Hitung.r1(+o.Jarak_m * hasil.eavg / target.eavg) + ' m atau naikkan fluks.');
         if (target.rasio > 0 && hasil.rasio > target.rasio) rek.push('Kemerataan kurang (rasio ' + fAngka(hasil.rasio) + ' > ' + fAngka(target.rasio) + '): rapatkan jarak, naikkan tinggi pasang, atau pakai optik lebih lebar.');
       }
-      if (hasil.lavg != null) rek.push('Lavg diperkirakan dari Q0 × iluminansi (tabel r pabrikan tidak tersedia).');
+      if (hasil.lum) rek.push('Luminansi dihitung dengan tabel r ' + rs.Kelas_R + ': Lavg ' + f2d(hasil.lavg) + ' cd/m², Uo ' + f2d(hasil.lum.uo) + ', Ul ' + f2d(hasil.lum.ul) + '.');
+      else if (hasil.lavg != null) rek.push('Lavg diperkirakan dari Q0 × iluminansi. Unggah tabel r kelas ' + (rs.Kelas_R || 'R') + ' di Pengaturan → Simulasi & Energi untuk iso kontur luminansi.');
     } else {
       lumenObj = Hitung.simLumen({ fluks: k && k.Fluks_lm, lampuPerTitik: o.Lampu_per_Titik, uf: uf, mf: o.Faktor_Pemeliharaan, lebar: rs.Lebar_Jalan_m, jarak: o.Jarak_m, konfigurasi: o.Konfigurasi, kelasR: rs.Kelas_R, klasifikasi: rs.Klasifikasi_Jalan, tinggi: o.Tinggi_Pasang_m, target: target });
       hasil = { eavg: lumenObj.eavg, lavg: lumenObj.lavg, emin: null, emax: null, rasio: null }; status = lumenObj.status; rek = lumenObj.rekomendasi.concat(lumenObj.peringatan, lumenObj.galat);
@@ -300,16 +323,18 @@ function renderSimulasi(ctx, b) {
   var hitungGrid = function () {
     var o = baca(), k = kat[o.ID_Lampu]; if (!k || !k.File_IES_ID) return toast('Lampu belum punya file IES/LDT.', 'warning');
     var btn = $('[data-grid]', ctx.el); if (btn) btn.classList.add('sibuk');
-    return muatIes(k).then(function (x) {
+    return Promise.all([muatIes(k), muatTabelR()]).then(function (hs2) {
+      var x = hs2[0], tR = (hs2[1] || {})[String(rs.Kelas_R || '').toUpperCase()] || null;
       var skala = x.f.lumen && Hitung.num(k.Fluks_lm) ? 1 : 1; // fotometri absolut dari pabrikan: tidak diskalakan
-      gIes = { jarak: +o.Jarak_m, lebar: Hitung.num(rs.Lebar_Jalan_m), lajur: Hitung.num(rs.Jumlah_Lajur), tinggi: +o.Tinggi_Pasang_m, overhang: +o.Overhang_m || 0, tilt: +o.Tilt_deg || 0, konf: o.Konfigurasi, lpt: o.Lampu_per_Titik, mf: +o.Faktor_Pemeliharaan, skala: skala, maksGrid: set.maksGrid || 3000, q0: Hitung.Q0[rs.Kelas_R] || 0 };
+      gIes = { jarak: +o.Jarak_m, lebar: Hitung.num(rs.Lebar_Jalan_m), lajur: Hitung.num(rs.Jumlah_Lajur), tinggi: +o.Tinggi_Pasang_m, overhang: +o.Overhang_m || 0, tilt: +o.Tilt_deg || 0, konf: o.Konfigurasi, lpt: o.Lampu_per_Titik, mf: +o.Faktor_Pemeliharaan, skala: skala, maksGrid: set.maksGrid || 3000, q0: Hitung.Q0[rs.Kelas_R] || 0, tabelR: tR, kelasR: rs.Kelas_R };
       hasilIes = Fotometri.hitung(x.f, gIes);
       hitung(); gambarIso();
     }).catch(galatKeToast).then(function () { if (btn) btn.classList.remove('sibuk'); });
   };
   var gambarIso = function () {
     if (!hasilIes) return;
-    $('#wadahIsolux', ctx.el).innerHTML = isoluxHtml(hasilIes, gIes, berkasIes && berkasIes.f, Hitung.num(baca().Faktor_Pemeliharaan));
+    $('#wadahIsolux', ctx.el).innerHTML = isoluxHtml(hasilIes, gIes, berkasIes && berkasIes.f, Hitung.num(baca().Faktor_Pemeliharaan)) +
+      (hasilIes.lum && berkasIes ? '<div class="iso-lum"><h4 class="lap-iso-h">Iso kontur luminansi (cd/m²)</h4>' + isoLuminansiHtml(hasilIes, gIes, berkasIes.f, { tinggi: 380 }) + '</div>' : '');
   };
 
   hitung();
@@ -333,7 +358,7 @@ function renderSimulasi(ctx, b) {
     e.preventDefault(); var o = baca(), btn = $('#btnSimpanSim', ctx.el);
     if (!o.ID_Lampu) return toast('Pilih lampu dari katalog.', 'warning');
     if (o.Metode === 'IES' && !hasilIes) return toast('Hitung grid IES dulu, atau pilih metode lumen.', 'warning');
-    if (o.Metode === 'IES') o.hasil = { eavg: hasilIes.eavg, emin: hasilIes.emin, emax: hasilIes.emax, rasio: hasilIes.rasio, lavg: hasilIes.lavg, lmin: hasilIes.lmin, lmax: hasilIes.lmax, ti: hasilIes.ti, profil: hasilIes.profil };
+    if (o.Metode === 'IES') o.hasil = { eavg: hasilIes.eavg, emin: hasilIes.emin, emax: hasilIes.emax, rasio: hasilIes.rasio, lavg: hasilIes.lavg, lmin: hasilIes.lmin, lmax: hasilIes.lmax, ti: hasilIes.ti, profil: hasilIes.profil, metodeL: hasilIes.lum ? 'tabel' : 'q0' };
     btn.classList.add('sibuk');
     T('simulasi.save', o, { sesudah: [['proyek.get', { id: p.ID_Proyek }]] }).then(function (r) { st.draf = null; toast('Simulasi disimpan: ' + r.status + '.', r.status === 'Tidak Lulus' ? 'warning' : 'success'); Router.muatUlang(); }, galatKeToast).then(function () { btn.classList.remove('sibuk'); });
   });
