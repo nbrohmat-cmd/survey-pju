@@ -252,7 +252,7 @@ function renderSimulasi(ctx, b) {
     $('#daftarRek', ctx.el).innerHTML = rek.length ? rek.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') : '<li class="muted">Tidak ada catatan.</li>';
     $('#grafikProfil', ctx.el).innerHTML = grafikProfil(hasilIes && o.Metode === 'IES' ? hasilIes.profil : (simAda && simAda.Metode === 'IES' ? JSON.parse(simAda.Profil_JSON || '[]') : null), target && target.eavg, hasilIes ? hasilIes.bentang : +o.Jarak_m);
     $('#subIsolux', ctx.el).textContent = 'Bentang ' + fAngka(o.Konfigurasi === 'berselang' ? 2 * o.Jarak_m : o.Jarak_m) + ' m × ' + fAngka(rs.Lebar_Jalan_m || 0) + ' m · ' + (KONFIG.filter(function (x) { return x.v === o.Konfigurasi; })[0] || {}).t;
-    if (!(o.Metode === 'IES' && hasilIes)) $('#wadahIsolux', ctx.el).innerHTML = '<div class="isolux-kosong">' + I('layers', 'ilus') + '<p>' + (o.Metode === 'IES' ? (k && k.File_IES_ID ? '<button class="btn primary" type="button" data-grid>' + I('activity') + ' Hitung grid IES</button>' : 'Unggah file IES/LDT di Katalog Lampu.') : 'Peta isolux memerlukan metode grid IES/LDT.') + '</p></div>';
+    if (!(o.Metode === 'IES' && hasilIes)) $('#wadahIsolux', ctx.el).innerHTML = '<div class="isolux-kosong">' + I('layers', 'ilus') + '<p>' + (k && k.File_IES_ID ? (o.Metode === 'IES' ? '' : 'Lampu ini punya file fotometri. ') + '<button class="btn primary" type="button" data-grid>' + I('activity') + ' Hitung grid IES</button>' : o.Metode === 'IES' ? 'Unggah file IES/LDT di Katalog Lampu.' : 'Peta isolux memerlukan metode grid IES/LDT dan lampu dengan file IES/LDT.') + '</p></div>';
     // verifikasi
     var kv = $('#kartuVerif', ctx.el);
     kv.innerHTML = '<div class="card-h"><div class="judul-ikon"><span class="ikon-bulat kecil kuning">' + I('alert') + '</span><h3>Verifikasi Ahli Penerangan & Batasan</h3></div></div>' +
@@ -282,11 +282,11 @@ function renderSimulasi(ctx, b) {
   if (v.Metode === 'IES' && kat[v.ID_Lampu] && kat[v.ID_Lampu].File_IES_ID) ctx.nanti(function () { hitungGrid(); });
 
   f.addEventListener('input', debounce(function () { if (hasilIes && baca().Metode === 'IES') hitungGrid(); else hitung(); }, 120));
-  f.addEventListener('change', function (e) { if (e.target.name === 'ID_Lampu') { hasilIes = null; berkasIes = null; var k = kat[e.target.value]; if (k && !k.File_IES_ID) segSet('Metode', 'lumen'); hitung(); } });
+  f.addEventListener('change', function (e) { if (e.target.name === 'ID_Lampu') { hasilIes = null; berkasIes = null; var k = kat[e.target.value]; if (k && k.File_IES_ID && boleh) { segSet('Metode', 'IES'); hitungGrid(); return; } if (k && !k.File_IES_ID) segSet('Metode', 'lumen'); hitung(); } });
   $('#pilRuas', ctx.el).addEventListener('change', function () { st.draf = null; location.hash = '#/simulasi/' + encodeURIComponent(p.ID_Proyek) + '?ruas=' + encodeURIComponent(this.value); });
   ctx.el.addEventListener('click', function (e) {
     var sb = e.target.closest('[data-seg] button'); if (sb && boleh) { segSet(sb.parentNode.dataset.seg, sb.dataset.v); if (sb.parentNode.dataset.seg === 'Metode' && sb.dataset.v === 'IES') hitungGrid(); else if (hasilIes && baca().Metode === 'IES') hitungGrid(); else hitung(); return; }
-    if (e.target.closest('[data-grid]')) return hitungGrid();
+    if (e.target.closest('[data-grid]')) { segSet('Metode', 'IES'); return hitungGrid(); }
     if (e.target.closest('[data-reset]')) { st.draf = awal; Router.muatUlang(); return; }
     var vb = e.target.closest('[data-verif]'); if (vb && simAda) {
       var batal = vb.dataset.verif === 'batal';
