@@ -19,6 +19,14 @@ function fVA(n) { return n ? fAngka(n, 0) + ' VA' : '–'; }
 function pilihProyekTeknik(ctx, rute) { return pastikanProyek(ctx, rute); }
 
 /* grafik profil iluminansi (SVG garis + garis target) */
+/** Peta isolux bergaris kontur + angka ringkas (Rata-rata, Minimum, Maksimum, Min/Rata, Min/Maks) seperti laporan CalcuLuX */
+function isoluxHtml(h, g, f, mf, o) {
+  var fx = function (v, k) { return v == null || isNaN(v) ? '–' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: k == null ? 1 : k }); };
+  return '<div class="isolux-v">' + Fotometri.svgIsolux(h, g, o || {}, f) +
+    '<div class="iso-angka"><div><small>Rata-rata</small><b>' + fx(h.eavg) + '</b></div><div><small>Minimum</small><b>' + fx(h.emin) + '</b></div><div><small>Maksimum</small><b>' + fx(h.emax) + '</b></div>' +
+    '<div><small>Min/Rata (U<sub>o</sub>)</small><b>' + fx(h.uo, 2) + '</b></div><div><small>Min/Maks</small><b>' + fx(h.minMaks, 2) + '</b></div><div><small>Faktor pemeliharaan</small><b>' + fx(mf, 2) + '</b></div></div>' +
+    '<p class="muted kecil" style="margin:6px 0 0">Iluminansi horizontal (lux) metode titik EN 13201-3 / SNI 7391: grid ' + h.grid.nx + ' × ' + h.grid.ny + ' titik di antara dua tiang (' + fx(h.grid.dx, 2) + ' m × ' + fx(h.grid.dy, 2) + ' m). Kotak merah = tiang.</p></div>';
+}
 /**
  * Ringkasan simulasi gaya laporan DIALux: data luminer, potongan melintang (H, O, W, tilt), denah jarak (S),
  * parameter jalan, dan angka kualitas (TI, iluminansi horizontal, keseragaman, luminansi). Dipakai di halaman Simulasi dan Laporan.
@@ -204,7 +212,7 @@ function renderSimulasi(ctx, b) {
     '<div class="card"><div class="card-h"><div><h3>Tikungan (Pedoman Gbr 3.6–3.7)</h3><p>Dari 3 tiang berurutan; radius ≤ 1.000 m</p></div></div>' + (tikung.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Tiang</th><th class="r">Radius</th><th>Aturan</th><th class="r">Jarak saran</th><th class="r">Jarak sekarang</th></tr></thead><tbody>' + tikung.map(function (k) { var x = h.titik[k.ID_Titik] || {}; return '<tr' + (Hitung.num(x.Jarak_Dari_Tiang_Sebelumnya_m) > k.jarakSaran ? ' class="lebih"' : '') + '><td>#' + esc(x.No_Tiang) + '</td><td class="r">' + fAngka(k.radius, 0) + ' m</td><td>' + esc(k.aturan) + '</td><td class="r">≤ ' + fM(k.jarakSaran) + '</td><td class="r">' + fM(x.Jarak_Dari_Tiang_Sebelumnya_m || 0) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted" style="margin:0">Tidak ada tikungan tajam di ruas ini.</p>') + '</div>' +
     '<div class="card verif-ahli" id="kartuVerif"></div></div></div>';
 
-  var f = $('#fSim', ctx.el), hasilIes = null, berkasIes = null;
+  var f = $('#fSim', ctx.el), hasilIes = null, berkasIes = null, gIes = null;
   var segSet = function (nama, nilai) { $$('[data-seg="' + nama + '"] button', ctx.el).forEach(function (x) { x.classList.toggle('on', x.dataset.v === String(nilai)); }); };
   segSet('Lampu_per_Titik', v.Lampu_per_Titik || 1); segSet('Metode', v.Metode || 'lumen');
   var baca = function () {
@@ -223,6 +231,7 @@ function renderSimulasi(ctx, b) {
     var hasil, status, rek = [], lumenObj = null;
     if (o.Metode === 'IES' && hasilIes) {
       hasil = hasilIes; status = /terowongan/i.test(rs.Klasifikasi_Jalan) ? 'Perlu Acuan Klien' : Hitung.nilaiIes(hasil, target);
+      if (simAda && simAda.Metode !== 'IES') rek.push('Tersimpan masih metode lumen. Tekan "Hitung & Simpan" agar hasil metode titik (Emin, Emax, Uo, TI) tersimpan dan tampil di laporan.');
       if (status === 'Tidak Lulus' && target) {
         if (hasil.eavg < target.eavg) rek.push('Eavg kurang ' + Math.round((1 - hasil.eavg / target.eavg) * 100) + '%: rapatkan jarak ke ≤ ' + Hitung.r1(+o.Jarak_m * hasil.eavg / target.eavg) + ' m atau naikkan fluks.');
         if (target.rasio > 0 && hasil.rasio > target.rasio) rek.push('Kemerataan kurang (rasio ' + fAngka(hasil.rasio) + ' > ' + fAngka(target.rasio) + '): rapatkan jarak, naikkan tinggi pasang, atau pakai optik lebih lebar.');
@@ -269,17 +278,18 @@ function renderSimulasi(ctx, b) {
     var btn = $('[data-grid]', ctx.el); if (btn) btn.classList.add('sibuk');
     return muatIes(k).then(function (x) {
       var skala = x.f.lumen && Hitung.num(k.Fluks_lm) ? 1 : 1; // fotometri absolut dari pabrikan: tidak diskalakan
-      hasilIes = Fotometri.hitung(x.f, { jarak: +o.Jarak_m, lebar: Hitung.num(rs.Lebar_Jalan_m), lajur: Hitung.num(rs.Jumlah_Lajur), tinggi: +o.Tinggi_Pasang_m, overhang: +o.Overhang_m || 0, tilt: +o.Tilt_deg || 0, konf: o.Konfigurasi, lpt: o.Lampu_per_Titik, mf: +o.Faktor_Pemeliharaan, skala: skala, maksGrid: set.maksGrid || 3000, q0: Hitung.Q0[rs.Kelas_R] || 0 });
+      gIes = { jarak: +o.Jarak_m, lebar: Hitung.num(rs.Lebar_Jalan_m), lajur: Hitung.num(rs.Jumlah_Lajur), tinggi: +o.Tinggi_Pasang_m, overhang: +o.Overhang_m || 0, tilt: +o.Tilt_deg || 0, konf: o.Konfigurasi, lpt: o.Lampu_per_Titik, mf: +o.Faktor_Pemeliharaan, skala: skala, maksGrid: set.maksGrid || 3000, q0: Hitung.Q0[rs.Kelas_R] || 0 };
+      hasilIes = Fotometri.hitung(x.f, gIes);
       hitung(); gambarIso();
     }).catch(galatKeToast).then(function () { if (btn) btn.classList.remove('sibuk'); });
   };
   var gambarIso = function () {
     if (!hasilIes) return;
-    var w = $('#wadahIsolux', ctx.el); w.innerHTML = '<div class="isolux"><canvas width="560" height="' + Math.max(90, Math.round(560 * Hitung.num(rs.Lebar_Jalan_m) / hasilIes.bentang)) + '"></canvas><div class="skala-iso"><span>' + fAngka(hasilIes.emin) + ' lux</span><i></i><span>' + fAngka(hasilIes.emax) + ' lux</span></div></div>';
-    Fotometri.gambarIsolux($('canvas', w), hasilIes);
+    $('#wadahIsolux', ctx.el).innerHTML = isoluxHtml(hasilIes, gIes, berkasIes && berkasIes.f, Hitung.num(baca().Faktor_Pemeliharaan));
   };
+
   hitung();
-  if (v.Metode === 'IES' && kat[v.ID_Lampu] && kat[v.ID_Lampu].File_IES_ID) ctx.nanti(function () { hitungGrid(); });
+  if (kat[v.ID_Lampu] && kat[v.ID_Lampu].File_IES_ID && (boleh || !simAda || simAda.Metode === 'IES')) ctx.nanti(function () { segSet('Metode', 'IES'); hitungGrid(); }); // lampu ber-IES: selalu tampilkan metode titik
 
   f.addEventListener('input', debounce(function () { if (hasilIes && baca().Metode === 'IES') hitungGrid(); else hitung(); }, 120));
   f.addEventListener('change', function (e) { if (e.target.name === 'ID_Lampu') { hasilIes = null; berkasIes = null; var k = kat[e.target.value]; if (k && k.File_IES_ID && boleh) { segSet('Metode', 'IES'); hitungGrid(); return; } if (k && !k.File_IES_ID) segSet('Metode', 'lumen'); hitung(); } });
