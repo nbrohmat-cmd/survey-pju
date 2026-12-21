@@ -2,7 +2,7 @@
  * sesi, router instan, toast & modal. Pola gas-scale-turbo2. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '2.0.6';
+var VERSI_APP = '2.0.7';
 
 /* ---------- utilitas */
 function $(s, r) { return (r || document).querySelector(s); }

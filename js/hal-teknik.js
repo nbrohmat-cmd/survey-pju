@@ -47,6 +47,16 @@ function isoLuminansiHtml(h, g, f, o) {
     '</tbody></table><p class="muted kecil" style="margin:6px 0 0">U<sub>o</sub> = L<sub>min</sub>/L<sub>avg</sub>, U<sub>l</sub> = L<sub>min</sub>/L<sub>maks</sub> di garis tengah lajur pengamat. Nilai terburuk dipakai untuk penilaian (EN 13201-3). Faktor pemeliharaan ' + fx(g.mf, 2) + '. Interpolasi linier tabel r.</p></div></div>';
 }
 function f2d(v) { return Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 }); }
+/** Daftar syarat iso kontur luminansi (tampil di Simulasi selama luminansi belum bisa dihitung) */
+function syaratLumHtml(punyaIes, gridIes, tabelAda, kelas) {
+  var it = function (ok, teks) { return '<li class="' + (ok ? 'ok' : 'belum') + '">' + I(ok ? 'check-circle' : 'alert') + '<span>' + teks + '</span></li>'; };
+  var k = esc(String(kelas || '').toUpperCase() || '?');
+  return '<div class="syarat-lum"><b>' + I('layers') + ' Iso kontur luminansi muncul bila 3 syarat ini terpenuhi</b><ul>' +
+    it(punyaIes, punyaIes ? 'Lampu punya file IES/LDT' : 'Lampu belum punya file IES/LDT. Unggah di Katalog Lampu' + (Sesi.peran('SA', 'AD') ? ' (<a class="link" href="#/katalog">buka Katalog</a>)' : '') + '.') +
+    it(gridIes, gridIes ? 'Metode grid IES sudah dihitung' : 'Pilih metode <b>Grid IES</b> lalu tekan <b>Hitung grid IES</b>.') +
+    it(tabelAda, tabelAda ? 'Tabel r kelas ' + k + ' tersedia' : 'Tabel r kelas <b>' + k + '</b> belum diunggah. ' + (Sesi.peran('SA') ? '<a class="link" href="#/pengaturan">Buka Pengaturan</a> → tab <b>Simulasi &amp; Energi</b> → <b>Tabel r permukaan jalan</b> → Unggah ' + k + '.' : 'Minta Super Admin mengunggahnya di Pengaturan → Simulasi &amp; Energi.') + ' Tanpa tabel ini, Lavg hanya perkiraan Q0 × E.') +
+    '</ul></div>';
+}
 /** Tabel r per kelas dari Pengaturan (dimuat sekali per sesi) */
 function muatTabelR() { return Q('tabelr.list', {}, { ttl: 600000 }).catch(function () { return {}; }); }
 /**
@@ -308,7 +318,7 @@ function renderSimulasi(ctx, b) {
     $('#daftarRek', ctx.el).innerHTML = rek.length ? rek.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') : '<li class="muted">Tidak ada catatan.</li>';
     $('#grafikProfil', ctx.el).innerHTML = o.Metode === 'IES' && hasilIes ? grafikMinMaks(hasilIes, target && target.eavg) : grafikProfil(hasilIes && o.Metode === 'IES' ? hasilIes.profil : (simAda && simAda.Metode === 'IES' ? JSON.parse(simAda.Profil_JSON || '[]') : null), target && target.eavg, hasilIes ? hasilIes.bentang : +o.Jarak_m);
     $('#subIsolux', ctx.el).textContent = 'Bentang ' + fAngka(o.Konfigurasi === 'berselang' ? 2 * o.Jarak_m : o.Jarak_m) + ' m × ' + fAngka(rs.Lebar_Jalan_m || 0) + ' m · ' + (KONFIG.filter(function (x) { return x.v === o.Konfigurasi; })[0] || {}).t;
-    if (!(o.Metode === 'IES' && hasilIes)) $('#wadahIsolux', ctx.el).innerHTML = '<div class="isolux-kosong">' + I('layers', 'ilus') + '<p>' + (k && k.File_IES_ID ? (o.Metode === 'IES' ? '' : 'Lampu ini punya file fotometri. ') + '<button class="btn primary" type="button" data-grid>' + I('activity') + ' Hitung grid IES</button>' : o.Metode === 'IES' ? 'Unggah file IES/LDT di Katalog Lampu.' : 'Peta isolux memerlukan metode grid IES/LDT dan lampu dengan file IES/LDT.') + '</p></div>';
+    if (!(o.Metode === 'IES' && hasilIes)) $('#wadahIsolux', ctx.el).innerHTML = '<div class="isolux-kosong">' + I('layers', 'ilus') + '<p>' + (k && k.File_IES_ID ? (o.Metode === 'IES' ? '' : 'Lampu ini punya file fotometri. ') + '<button class="btn primary" type="button" data-grid>' + I('activity') + ' Hitung grid IES</button>' : o.Metode === 'IES' ? 'Unggah file IES/LDT di Katalog Lampu.' : 'Peta isolux memerlukan metode grid IES/LDT dan lampu dengan file IES/LDT.') + '</p></div>' + (tabelRSemua ? syaratLumHtml(!!(k && k.File_IES_ID), false, tabelAda(), rs.Kelas_R) : '');
     // verifikasi
     var kv = $('#kartuVerif', ctx.el);
     kv.innerHTML = '<div class="card-h"><div class="judul-ikon"><span class="ikon-bulat kecil kuning">' + I('alert') + '</span><h3>Verifikasi Ahli Penerangan & Batasan</h3></div></div>' +
@@ -316,6 +326,8 @@ function renderSimulasi(ctx, b) {
       (simAda && simAda.Diverifikasi_Oleh ? '<div class="it-verif">' + I('check-circle') + ' Diverifikasi <b>' + esc(namaOrang(b, simAda.Diverifikasi_Oleh)) + '</b> · ' + fTgl(simAda.Diverifikasi_Pada, 1) + (apProyek && boleh ? ' <button class="link" data-verif="batal">batalkan</button>' : '') + '</div>'
         : simAda ? (apProyek && boleh ? '<button class="btn primary" data-verif="ya">' + I('edit') + ' Verifikasi & tanda tangan digital</button>' : '<p class="muted kecil" style="margin:0">Menunggu verifikasi Ahli Penerangan proyek' + (p.Ahli_Penerangan ? ' (' + esc(daftarEmailJs(p.Ahli_Penerangan).map(function (e) { return namaOrang(b, e); }).join(', ')) + ')' : ': belum ditetapkan') + '.</p>') : '<p class="muted kecil" style="margin:0">Simpan simulasi dulu sebelum diverifikasi.</p>');
   };
+  var tabelRSemua = null; muatTabelR().then(function (t) { tabelRSemua = t || {}; if (!ctx.basi() && !(hasilIes && baca().Metode === 'IES')) hitung(); });
+  var tabelAda = function () { return !!(tabelRSemua && tabelRSemua[String(rs.Kelas_R || '').toUpperCase()]); };
   var muatIes = function (k) {
     if (berkasIes && berkasIes.id === k.ID_Lampu) return Promise.resolve(berkasIes);
     return Q('katalog.ies', { id: k.ID_Lampu }, { ttl: 3600000 }).then(function (x) { berkasIes = { id: k.ID_Lampu, nama: x.nama, f: Fotometri.baca(x.isi, x.nama) }; return berkasIes; });
@@ -334,7 +346,7 @@ function renderSimulasi(ctx, b) {
   var gambarIso = function () {
     if (!hasilIes) return;
     $('#wadahIsolux', ctx.el).innerHTML = isoluxHtml(hasilIes, gIes, berkasIes && berkasIes.f, Hitung.num(baca().Faktor_Pemeliharaan)) +
-      (hasilIes.lum && berkasIes ? '<div class="iso-lum"><h4 class="lap-iso-h">Iso kontur luminansi (cd/m²)</h4>' + isoLuminansiHtml(hasilIes, gIes, berkasIes.f, { tinggi: 380 }) + '</div>' : '');
+      (hasilIes.lum && berkasIes ? '<div class="iso-lum"><h4 class="lap-iso-h">Iso kontur luminansi (cd/m²)</h4>' + isoLuminansiHtml(hasilIes, gIes, berkasIes.f, { tinggi: 380 }) + '</div>' : syaratLumHtml(true, true, false, rs.Kelas_R));
   };
 
   hitung();
