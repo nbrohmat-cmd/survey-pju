@@ -507,3 +507,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .lap .iso-angka > div { background: #F1F8E9; }
 .lap-iso { margin-top: 10px; break-inside: avoid; }
 .lap-iso-h { font-size: 12px; margin: 0 0 6px; }
+.iso-lap { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #CBD5CB; break-inside: avoid; page-break-inside: avoid; }
+.iso-lap-g { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+.iso-lap-svg svg { max-width: 100%; height: auto; display: block; font-family: Arial, sans-serif; }
+.lap .iso-lap-t { width: 100%; margin-top: 8px; }
+.lap .iso-lap-t th, .lap .iso-lap-t td { text-align: center; }
+@media (max-width: 640px) { .iso-lap-g { grid-template-columns: minmax(0, 1fr); } }

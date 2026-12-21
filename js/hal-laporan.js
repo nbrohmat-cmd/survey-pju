@@ -154,7 +154,7 @@ Router.daftar('laporan', {
             if (ctx.basi()) return;
             var f = Fotometri.baca(d.isi, d.nama), g = { jarak: Hitung.num(x.Jarak_m), lebar: Hitung.num(x.Lebar_Jalan_m || r.Lebar_Jalan_m), lajur: Hitung.num(x.Jumlah_Lajur || r.Jumlah_Lajur), tinggi: Hitung.num(x.Tinggi_Pasang_m), overhang: Hitung.num(x.Overhang_m), tilt: Hitung.num(x.Tilt_deg), konf: x.Konfigurasi, lpt: Hitung.num(x.Lampu_per_Titik) || 1, mf: Hitung.num(x.Faktor_Pemeliharaan) || 0.8, maksGrid: Sesi.setelan().maksGrid || 3000, q0: Hitung.Q0[r.Kelas_R] || 0 };
             var h = Fotometri.hitung(f, g);
-            el.innerHTML = '<h4 class="lap-iso-h">Peta isolux iluminansi horizontal (lux)' + (x.Metode === 'IES' ? '' : ' · <span style="color:#B45309">pratinjau metode titik, simulasi tersimpan masih metode lumen</span>') + '</h4>' + isoluxHtml(h, g, f, g.mf, { lebar: 760 });
+            el.innerHTML = isoKonturLapHtml(h, g, f, r, km, x);
           }).catch(function () { el.innerHTML = '<p class="muted kecil">Peta isolux tidak bisa dimuat (file IES tidak terbaca).</p>'; });
         });
         if (urlVerif) muatSkrip('./vendor/qrcode.js?v=' + VERSI_APP).then(function () { if (ctx.basi() || !window.qrcode) return; var q = qrcode(0, 'M'); q.addData(urlVerif); q.make(); var el = $('#lapQr', ctx.el); if (el) el.innerHTML = q.createSvgTag(3, 0) + '<div>Pindai untuk verifikasi<br>keaslian laporan</div>'; }).catch(function () { });
@@ -193,3 +193,16 @@ Router.daftar('laporan', {
     });
   }
 });
+/** Halaman "Hasil Perhitungan · Iso Kontur" gaya CalcuLuX Road untuk satu ruas (laporan cetak) */
+function isoKonturLapHtml(h, g, f, r, km, x) {
+  var fx = function (v, k) { return v == null || isNaN(v) ? '–' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: k == null ? 1 : k }); };
+  var baris = function (a, b) { return '<tr><td>' + a + '</td><td>: ' + b + '</td></tr>'; };
+  return '<div class="iso-lap"><h4 class="lap-iso-h">Hasil Perhitungan · Iso Kontur E<sub>h</sub> · ' + esc(r.Nama_Jalan) + (x.Metode === 'IES' ? '' : ' <span style="color:#B45309;font-weight:500">(pratinjau metode titik; simulasi tersimpan masih metode lumen)</span>') + '</h4>' +
+    '<div class="iso-lap-g"><div class="iso-lap-svg">' + Fotometri.svgIsoTegak(h, g, f, { tinggi: 430 }) + '</div><div>' +
+    '<table class="ring-tbl">' + baris('Grid', 'Jalan utama, Z = 0 m · ' + h.grid.nx + ' × ' + h.grid.ny + ' titik (EN 13201-3 / SNI 7391)') + baris('Perhitungan', 'Iluminansi horizontal (lux)') +
+      (h.ti != null ? baris('TI', fx(h.ti, 1) + ' %') : '') + baris('Permukaan jalan', r.Kelas_R ? 'CIE ' + esc(r.Kelas_R) + (Hitung.Q0[r.Kelas_R] ? ', Q0 = ' + fx(Hitung.Q0[r.Kelas_R], 3) : '') : '–') +
+      baris('Luminer', '<span style="color:#DC2626">■→</span> ' + esc((km.Merek ? km.Merek + ' ' : '') + km.Tipe) + (g.lpt > 1 ? ' ×' + g.lpt : '')) + baris('Susunan', 'Tinggi ' + fx(g.tinggi) + ' m · jarak ' + fx(g.jarak) + ' m · overhang ' + fx(g.overhang) + ' m · tilt ' + fx(g.tilt, 0) + '°') + '</table>' +
+    '<table class="iso-lap-t"><thead><tr><th>Rata-rata</th><th>Minimum</th><th>Maksimum</th><th>Min/Rata</th><th>Min/Maks</th><th>Faktor pemeliharaan</th></tr></thead><tbody><tr><td>' + fx(h.eavg) + '</td><td>' + fx(h.emin) + '</td><td>' + fx(h.emax) + '</td><td>' + fx(h.uo, 2) + '</td><td>' + fx(h.minMaks, 2) + '</td><td>' + fx(g.mf, 2) + '</td></tr></tbody></table>' +
+    (h.lavg ? '<p class="muted kecil">Luminansi rata-rata perkiraan (Q0 × E): ' + fx(h.lavg, 2) + ' cd/m². Iso kontur luminansi gaya CalcuLuX butuh tabel r permukaan jalan, belum tersedia di aplikasi.</p>' : '') +
+    '</div></div><h4 class="lap-iso-h" style="margin-top:12px">Grafik iluminansi minimum · rata-rata · maksimum sepanjang jalan (lux)</h4>' + grafikMinMaks(h, Hitung.num(x.Eavg_Target), { lebar: 760, tinggi: 210 }) + '</div>';
+}

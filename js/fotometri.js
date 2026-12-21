@@ -198,14 +198,14 @@ var Fotometri = (function () {
     }
     var jml = 0, mn = Infinity, mx = 0; E.forEach(function (v) { jml += v; if (v < mn) mn = v; if (v > mx) mx = v; });
     var eavg = jml / E.length, q0 = g.q0 || 0;
-    var profil = []; for (var ii = 0; ii < nx; ii++) { var s = 0; for (var jj = 0; jj < ny; jj++) s += E[jj * nx + ii]; profil.push(s / ny); }
+    var profil = [], pMin = [], pMaks = []; for (var ii = 0; ii < nx; ii++) { var s = 0, a = Infinity, z = 0; for (var jj = 0; jj < ny; jj++) { var e2 = E[jj * nx + ii]; s += e2; if (e2 < a) a = e2; if (e2 > z) z = e2; } profil.push(s / ny); pMin.push(a); pMaks.push(z); }
     var r2 = function (v) { return Math.round(v * 100) / 100; };
     var ti = q0 ? silau(f, g, q0 * eavg / mf) : null;
     return {
       ti: ti, uo: eavg > 0 ? r2(mn / eavg) : null, minMaks: mx > 0 ? r2(mn / mx) : null,
       eavg: r2(eavg), emin: r2(mn), emax: r2(mx), rasio: mn > 0 ? r2(eavg / mn) : 999,
       lavg: q0 ? Math.round(q0 * eavg * 1000) / 1000 : null, lmin: q0 ? Math.round(q0 * mn * 1000) / 1000 : null, lmax: q0 ? Math.round(q0 * mx * 1000) / 1000 : null,
-      profil: profil.map(r2), grid: { nx: nx, ny: ny, dx: dx, dy: dy, E: E }, titik: nx * ny, bentang: bentang
+      profil: profil.map(r2), profilMin: pMin.map(r2), profilMaks: pMaks.map(r2), grid: { nx: nx, ny: ny, dx: dx, dy: dy, E: E }, titik: nx * ny, bentang: bentang
     };
   }
 
@@ -284,6 +284,57 @@ var Fotometri = (function () {
       '<rect x="' + kiri + '" y="' + atas + '" width="' + (L * sk) + '" height="' + tinggiJ + '" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
       label + tiang + titik(iMx, '#B91C1C', 'Maks ' + String(Math.round(sMx * 10) / 10).replace('.', ',')) + titik(iMn, '#1D4ED8', 'Min ' + String(Math.round(sMn * 10) / 10).replace('.', ',')) + sumbu + '</svg>';
   }
+  /** Garis kontur (marching squares) dari grid E (nilai di titik tengah sel). Hasil: [{ lv, seg:[[[x,y],[x,y]],…] }] dalam meter */
+  function kontur(G, levels) {
+    var nx = G.nx, ny = G.ny, E = G.E, px = function (i) { return (i + 0.5) * G.dx; }, py = function (j) { return (j + 0.5) * G.dy; };
+    return levels.map(function (lv) {
+      var seg = [];
+      for (var j = 0; j < ny - 1; j++) for (var i = 0; i < nx - 1; i++) {
+        var a = E[j * nx + i], b = E[j * nx + i + 1], c = E[(j + 1) * nx + i + 1], d = E[(j + 1) * nx + i], pts = [];
+        var tep = function (v1, v2, x1, y1, x2, y2) { if ((v1 < lv) !== (v2 < lv)) { var t = (lv - v1) / (v2 - v1); pts.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]); } };
+        tep(a, b, px(i), py(j), px(i + 1), py(j)); tep(b, c, px(i + 1), py(j), px(i + 1), py(j + 1));
+        tep(c, d, px(i + 1), py(j + 1), px(i), py(j + 1)); tep(d, a, px(i), py(j + 1), px(i), py(j));
+        if (pts.length >= 2) seg.push([pts[0], pts[1]]); if (pts.length === 4) seg.push([pts[2], pts[3]]);
+      }
+      return { lv: lv, seg: seg };
+    }).filter(function (k) { return k.seg.length; });
+  }
+  /**
+   * Iso kontur gaya laporan CalcuLuX Road: jalan tegak, garis kontur hitam berlabel tanpa warna, luminer merah,
+   * sumbu X/Y bermeter dengan tik. Dipakai di laporan cetak.
+   */
+  function svgIsoTegak(hasil, g, f, o) {
+    o = o || {};
+    var L = hasil.bentang, W = g.lebar, halus = hasil;
+    if (f) { var gh = {}; Object.keys(g).forEach(function (k) { gh[k] = g[k]; }); gh.nx = Math.min(160, Math.ceil(L / 0.5)); gh.ny = Math.min(48, Math.max(8, Math.ceil(W / 0.25))); gh.maksGrid = gh.nx * gh.ny; gh.q0 = 0; halus = hitung(f, gh); }
+    var mn = Infinity, mx = 0; halus.grid.E.forEach(function (v) { if (v < mn) mn = v; if (v > mx) mx = v; });
+    var langkah = o.langkah || langkahKontur(mn, mn + (mx - mn) * 5 / 9), lv = [];
+    for (var v = Math.ceil(mn / langkah) * langkah; v < mx; v += langkah) if (v > mn) lv.push(Math.round(v * 100) / 100);
+    var tinggiJ = o.tinggi || 460, sk = tinggiJ / (L + 8), tepi = Math.max(6, W), kiri = 42, atas = 12;
+    var xMin = -tepi, xMax = W + tepi, lebarSvg = kiri + (xMax - xMin) * sk + 14, tinggiSvg = atas + (L + 8) * sk + 34;
+    var X = function (m) { return kiri + (m - xMin) * sk; }, Y = function (m) { return atas + (L + 4 - m) * sk; };   // m: posisi sepanjang jalan, naik ke atas
+    var garis = '', label = '', S = g.jarak;
+    kontur(halus.grid, lv).forEach(function (k) {
+      garis += '<path d="' + k.seg.map(function (s2) { return 'M' + X(s2[0][1]).toFixed(1) + ' ' + Y(s2[0][0]).toFixed(1) + 'L' + X(s2[1][1]).toFixed(1) + ' ' + Y(s2[1][0]).toFixed(1); }).join('') + '" stroke="#111" stroke-width=".9" fill="none"/>';
+      var teks = String(k.lv).replace('.', ','), blok = {};   // satu label per potongan ±S/2 sepanjang jalan, di segmen paling dekat sumbu jalan
+      k.seg.forEach(function (t) { var my = (t[0][0] + t[1][0]) / 2, mxx = (t[0][1] + t[1][1]) / 2, b = Math.floor(my / Math.max(5, S / 2)), d = Math.abs(mxx - W * (0.35 + 0.3 * ((k.lv / langkah) % 2))); if (!blok[b] || d < blok[b].d) blok[b] = { d: d, x: mxx, y: my }; });
+      Object.keys(blok).forEach(function (b) { label += '<text x="' + X(blok[b].x).toFixed(1) + '" y="' + (Y(blok[b].y) + 3).toFixed(1) + '" font-size="9" text-anchor="middle" fill="#111" stroke="#fff" stroke-width="3" paint-order="stroke">' + teks + '</text>'; });
+    });
+    var lum = '', ovh = g.overhang || 0;
+    for (var kk = 0; kk * S <= L + 1e-6; kk++) {
+      var ys = g.konf === 'kanan' ? [W - ovh] : g.konf === 'berhadapan' ? [ovh, W - ovh] : g.konf === 'berselang' ? [kk % 2 ? W - ovh : ovh] : g.konf === 'median' ? [W / 2] : [ovh];
+      ys.forEach(function (y) { var ar = y > W / 2 ? -1 : 1; lum += '<rect x="' + (X(y) - 3) + '" y="' + (Y(kk * S) - 3) + '" width="6" height="6" fill="#DC2626"/><path d="M' + X(y) + ' ' + Y(kk * S) + 'l' + (ar * 12) + ' 0" stroke="#DC2626" stroke-width="1.2"/>'; });
+      lum += '<line x1="' + X(0) + '" y1="' + Y(kk * S) + '" x2="' + X(W) + '" y2="' + Y(kk * S) + '" stroke="#111" stroke-width=".8"/>';
+    }
+    var tik = '', yBawah = atas + (L + 8) * sk;
+    for (var xm = Math.ceil(xMin); xm <= xMax; xm++) tik += '<line x1="' + X(xm) + '" y1="' + yBawah + '" x2="' + X(xm) + '" y2="' + (yBawah + (xm % 5 ? 3 : 6)) + '" stroke="#111" stroke-width=".6"/>' + (xm % 5 ? '' : '<text x="' + X(xm) + '" y="' + (yBawah + 16) + '" font-size="8.5" text-anchor="middle">' + xm + '</text>');
+    for (var ym = -4; ym <= L + 4; ym++) tik += '<line x1="' + (kiri - (ym % 5 ? 3 : 6)) + '" y1="' + Y(ym) + '" x2="' + kiri + '" y2="' + Y(ym) + '" stroke="#111" stroke-width=".6"/>' + (ym % 5 ? '' : '<text x="' + (kiri - 9) + '" y="' + (Y(ym) + 3) + '" font-size="8.5" text-anchor="end">' + ym + '</text>');
+    tik += '<text x="' + ((kiri + lebarSvg) / 2) + '" y="' + (yBawah + 29) + '" font-size="9.5" text-anchor="middle">X (m)</text><text x="10" y="' + (atas + (L + 8) * sk / 2) + '" font-size="9.5" transform="rotate(-90 10 ' + (atas + (L + 8) * sk / 2) + ')" text-anchor="middle">Y (m)</text>';
+    return '<svg class="iso-tegak" viewBox="0 0 ' + lebarSvg.toFixed(0) + ' ' + tinggiSvg.toFixed(0) + '" width="' + lebarSvg.toFixed(0) + '" role="img" aria-label="Iso kontur iluminansi">' +
+      '<rect x="' + kiri + '" y="' + atas + '" width="' + (lebarSvg - kiri - 14) + '" height="' + ((L + 8) * sk) + '" fill="#fff"/>' +
+      '<line x1="' + X(0) + '" y1="' + atas + '" x2="' + X(0) + '" y2="' + yBawah + '" stroke="#111"/><line x1="' + X(W) + '" y1="' + atas + '" x2="' + X(W) + '" y2="' + yBawah + '" stroke="#111"/>' +
+      garis + label + lum + '<line x1="' + kiri + '" y1="' + yBawah + '" x2="' + (lebarSvg - 14) + '" y2="' + yBawah + '" stroke="#111"/><line x1="' + kiri + '" y1="' + atas + '" x2="' + kiri + '" y2="' + yBawah + '" stroke="#111"/>' + tik + '</svg>';
+  }
   /** Gambar peta isolux pada canvas (biru → hijau → kuning → merah) */
   function gambarIsolux(cv, hasil, o) {
     var g = hasil.grid, ctx = cv.getContext('2d'), w = cv.width, hgt = cv.height, mx = hasil.emax || 1;
@@ -300,6 +351,6 @@ var Fotometri = (function () {
     }
     return { min: hasil.emin, maks: mx };
   }
-  return { baca: baca, bacaIes: bacaIes, bacaLdt: bacaLdt, intensitas: intensitas, fluksTotal: fluksTotal, silau: silau, info: info, kurvaPolar: kurvaPolar, hitung: hitung, gambarIsolux: gambarIsolux, svgIsolux: svgIsolux, langkahKontur: langkahKontur };
+  return { baca: baca, bacaIes: bacaIes, bacaLdt: bacaLdt, intensitas: intensitas, fluksTotal: fluksTotal, silau: silau, info: info, kurvaPolar: kurvaPolar, hitung: hitung, gambarIsolux: gambarIsolux, svgIsolux: svgIsolux, svgIsoTegak: svgIsoTegak, kontur: kontur, langkahKontur: langkahKontur };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Fotometri;

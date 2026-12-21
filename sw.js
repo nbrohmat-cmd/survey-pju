@@ -1,12 +1,12 @@
 /* Service worker Survey PJU — aset statis saja. API Apps Script TIDAK pernah di-cache. */
-var VERSI = 'pju-2.0.4';
+var VERSI = 'pju-2.0.5';
 var TILE = 'pju-tile-v1';
 var ASET = [
-  './', './index.html', './manifest.json', './css/app.css?v=2.0.4',
-  './vendor/leaflet/leaflet.css?v=2.0.4', './vendor/leaflet/leaflet.js?v=2.0.4',
-  './js/hitung.js?v=2.0.4', './js/inti.js?v=2.0.4', './js/outbox.js?v=2.0.4', './js/peta.js?v=2.0.4',
-  './js/hal-utama.js?v=2.0.4', './js/hal-survey.js?v=2.0.4', './js/hal-laporan.js?v=2.0.4', './js/fotometri.js?v=2.0.4', './js/hal-teknik.js?v=2.0.4', './js/app.js?v=2.0.4',
-  './vendor/qrcode.js?v=2.0.4', './icons/icon-192.png', './icons/icon-512.png',
+  './', './index.html', './manifest.json', './css/app.css?v=2.0.5',
+  './vendor/leaflet/leaflet.css?v=2.0.5', './vendor/leaflet/leaflet.js?v=2.0.5',
+  './js/hitung.js?v=2.0.5', './js/inti.js?v=2.0.5', './js/outbox.js?v=2.0.5', './js/peta.js?v=2.0.5',
+  './js/hal-utama.js?v=2.0.5', './js/hal-survey.js?v=2.0.5', './js/hal-laporan.js?v=2.0.5', './js/fotometri.js?v=2.0.5', './js/hal-teknik.js?v=2.0.5', './js/app.js?v=2.0.5',
+  './vendor/qrcode.js?v=2.0.5', './icons/icon-192.png', './icons/icon-512.png',
   './vendor/leaflet/images/marker-icon.png', './vendor/leaflet/images/marker-shadow.png'
 ];
 self.addEventListener('install', function (e) {
